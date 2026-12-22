@@ -97,10 +97,10 @@ main{padding:32px var(--tepi) 56px;width:100%;max-width:1440px}
 .dari{align-self:flex-end;margin:16px 4px 0 0;font-size:12px;font-weight:500;color:var(--redup)}
 .gelembung article{--r:18px;max-width:min(76%,540px);margin-top:3px;padding:9px 14px;border-radius:6px var(--r) var(--r) 6px;background:var(--bg);box-shadow:0 1px 2px light-dark(#1b10100f,#0000);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .gelembung article.p-awal{margin-top:16px;border-top-left-radius:var(--r)}.gelembung article.p-akhir{border-bottom-left-radius:var(--r)}
-.gelembung article.kita{align-self:flex-end;border-radius:var(--r) 6px 6px var(--r);background:light-dark(#fbdfe1,#4a1f23)}.gelembung article.kita.p-awal{margin-top:4px;border-top-right-radius:var(--r)}.gelembung article.kita.p-akhir{border-bottom-right-radius:var(--r)}
+.gelembung article.kita{align-self:flex-end;border-radius:var(--r) 6px 6px var(--r);background:light-dark(#dceeff,#17364f)}.gelembung article.kita.p-awal{margin-top:4px;border-top-right-radius:var(--r)}.gelembung article.kita.p-akhir{border-bottom-right-radius:var(--r)}
 .gelembung article.p-pusat{background:var(--merah);color:#fff}
 .gelembung article{position:relative}.gelembung article::after{content:'';display:inline-block;width:44px}
-.gelembung small{position:absolute;right:12px;bottom:7px;font-size:11px;line-height:16px;color:var(--redup);font-variant-numeric:tabular-nums}.gelembung .p-ai small{color:light-dark(#7a4146,#d9b4b7)}.gelembung .p-pusat small{color:#fff}
+.gelembung small{position:absolute;right:12px;bottom:7px;font-size:11px;line-height:16px;color:var(--redup);font-variant-numeric:tabular-nums}.gelembung .p-ai small{color:light-dark(#40607d,#a9c6df)}.gelembung .p-pusat small{color:#fff}
 .gelembung img{display:block;max-width:100%;max-height:320px;border-radius:12px;margin:1px 0 6px}.gelembung a{color:inherit}.gelembung .berkas{display:block;font-weight:600;margin-bottom:2px}
 .tulis{display:flex;gap:8px;padding:14px 24px 18px;align-items:end}.tulis textarea{min-height:48px;max-height:140px;padding:12px 18px;border-radius:24px;resize:none;field-sizing:content;border-color:var(--garis);background:var(--bg)}.tulis textarea:focus-visible{outline-offset:-1px}.tulis button{flex:none;display:grid;place-items:center;width:48px;height:48px;padding:0;border-radius:50%}p.tulis{justify-content:center;text-align:center}
 .data{border-left:1px solid var(--garis);padding:22px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:18px;background:var(--bg)}
