@@ -4,8 +4,9 @@ import { execFileSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createECDH } from 'node:crypto';
 import { pikirGemini, pembuka } from '../server/ai.js';
-import { dariIklanMeta } from '../server/sumber.js';
+import { dariIklanMeta, namaKontak } from '../server/sumber.js';
 
 const DIR = mkdtempSync(tmpdir() + '/dipo-'), PORT = 3977, U = `http://localhost:${PORT}`;
 let srv, log = '', pusat;
@@ -96,7 +97,7 @@ test('balasan pusat menghentikan AI', async () => {
 });
 test('sales hanya melihat miliknya dan tidak bisa memakai fitur pusat', async () => {
   const s = await masuk('surabaya'), st = (await req(s, 'GET', '/api/state')).isi;
-  assert.deepEqual(Object.keys(st), ['prospek']); st.prospek.reverse(); assert.deepEqual(st.prospek.map(p => p.nama), ['Budi', 'Joko']); assert.ok(!('jid' in st.prospek[0]));
+  assert.deepEqual(Object.keys(st), ['prospek']); st.prospek.reverse(); assert.deepEqual(st.prospek.map(p => p.nama), ['Budi', 'Joko']); assert.ok(!('jid' in st.prospek[0])); assert.equal(st.prospek[0].sumber, 'Google');
   const lain = await prospek('081200000001');
   assert.equal((await req(s, 'POST', '/api/inbox/buka', { id: lain.id })).kode, 404);
   for (const r of ['/api/prospek/oper', '/api/chat/kirim', '/api/sales/sandi', '/api/setelan', '/api/wa/sambung']) assert.equal((await req(s, 'POST', r, { id: 1 })).kode, 404);
@@ -149,4 +150,47 @@ test('sumber prospek ditandai Meta atau Google', async () => {
   assert.equal(await kirim('081200000031', 'Halo, saya tadi lihat iklan L300', true), 'Meta'); assert.equal(await kirim('081200000031', 'Bekasi'), 'Meta');
   assert.equal(await kirim('081200000032', 'mau tanya l300'), 'Google'); assert.equal(await kirim('081200000032', 'Halo', true), 'Meta', 'iklan yang datang belakangan tetap ditandai');
   assert.equal(await kirim('081200000033', 'Halo. Kode: GOOGLE'), 'Google');
+});
+test('nama WhatsApp dipakai sebelum prospek menyebut namanya', async () => {
+  assert.deepEqual(namaKontak({ notify: 'Adhit', name: 'Adhit Kantor' }), { nama: 'Adhit', profil: true });
+  assert.deepEqual(namaKontak({ name: '+62 822-0000-0000', verifiedName: 'Toko Contoh' }), { nama: 'Toko Contoh', profil: false });
+  for (const c of [null, {}, { name: '+62 822-0000-0000' }, { notify: ' ' }]) assert.equal(namaKontak(c), null);
+  await req(pusat, 'POST', '/api/simulasi/masuk', { nomor: '081200000041', nama_wa: 'Adhit', teks: 'mau tanya l300' }); await tidur(130);
+  const p = await prospek('081200000041'); assert.equal(p.nama_wa, 'Adhit'); assert.equal(p.nama, null, 'AI tetap menanyakan nama');
+});
+test('berkas untuk memasang aplikasi tersedia', async () => {
+  const m = await fetch(U + '/manifest.webmanifest'), isi = await m.json(), html = await (await fetch(U)).text(); assert.equal(isi.display, 'standalone');
+  for (const f of ['manifest.webmanifest', 'ikon-180.png', 'mitsubishi.png', 'dipo.png']) assert.equal((await fetch(U + '/' + f)).status, 200, f);
+  for (const i of isi.icons) { const b = Buffer.from(await (await fetch(U + '/' + i.src)).arrayBuffer()); assert.equal(b.readUInt32BE(16) + 'x' + b.readUInt32BE(20), i.sizes, i.src); }
+  assert.match(html, /rel="manifest"/); assert.match(html, /apple-touch-icon/);
+});
+const HP = { endpoint: 'https://fcm.googleapis.com/fcm/send/contoh', keys: { p256dh: createECDH('prime256v1').generateKeys('base64url'), auth: Buffer.alloc(16, 7).toString('base64url') } };
+const dikabari = akun => log.split('\n').filter(b => b.startsWith(`[Notif] ${akun} `)).map(b => JSON.parse(b.slice(9 + akun.length)));
+test('pusat dikabari setiap chat masuk, sales dikabari setiap prospek baru', async () => {
+  const s0 = dikabari('medan').length, k = (await req(pusat, 'GET', '/api/state')).isi.setelan; assert.ok(!JSON.stringify(k).includes('privateKey'));
+  const p = await ngobrol('081200000051', 'triton', 'Binjai'), pesan = () => dikabari('pusat').filter(n => n.tag === 'chat-' + p.jid);
+  assert.deepEqual(pesan().map(n => n.isi), ['triton', 'Binjai']); assert.equal(dikabari('medan').length, s0);
+  await ngobrol('081200000051', 'Contoh Satu'); assert.equal(pesan().length, 3);
+  assert.deepEqual(dikabari('medan').slice(s0).map(n => [n.judul, n.isi, n.buka]), [['Prospek baru: Contoh Satu', 'Triton, Binjai', '#prospek=' + p.id]]);
+  const b0 = dikabari('surabaya').length; for (let i = 0; i < 2; i++) await req(pusat, 'POST', '/api/prospek/oper', { id: p.id, sales: 'surabaya' });
+  assert.equal(dikabari('surabaya').length, b0 + 1);
+});
+test('perangkat didaftarkan per akun dan dihapus saat keluar atau kata sandi diganti', async () => {
+  const db = new DatabaseSync(DIR + '/dipo.db'), milik = () => db.prepare('SELECT akun_id a FROM perangkat').all().map(x => x.a);
+  assert.equal((await req('', 'GET', '/api/notif')).kode, 401); assert.equal((await req('', 'POST', '/api/notif', HP)).kode, 401);
+  for (const endpoint of ['http://fcm.googleapis.com/x', 'https://localhost/x', 'https://fcm.googleapis.com.jahat.id/x', 'https://127.0.0.1/x', '']) assert.equal((await req(pusat, 'POST', '/api/notif', { ...HP, endpoint })).kode, 400, endpoint);
+  const s = await masuk('surabaya'); assert.equal((await req(s, 'POST', '/api/notif', HP)).kode, 200); assert.deepEqual(milik(), ['surabaya']);
+  await req(pusat, 'POST', '/api/notif/hapus', HP); assert.deepEqual(milik(), ['surabaya'], 'akun lain tidak bisa menghapus');
+  await req(s, 'POST', '/api/notif/hapus', HP); assert.deepEqual(milik(), []);
+  await req(s, 'POST', '/api/notif', HP); await req(pusat, 'POST', '/api/sales/sandi', { id: 'surabaya' }); assert.deepEqual(milik(), []); db.close();
+});
+test('notifikasi dikirim ke semua perangkat, dicoba lagi, dan perangkat mati dihapus', async () => {
+  const d = mkdtempSync(tmpdir() + '/dipo-notif-'), kode = `
+    const N = await import('./server/notif.js'), D = await import('./server/db.js'), w = await import('web-push'); D.siapkanAkun();
+    const hp = ${JSON.stringify(HP)}; for (const x of ['a', 'b', 'c']) N.daftar('medan', N.sahkan({ ...hp, endpoint: 'https://web.push.apple.com/' + x }));
+    const n = {}, kirim = async (l, badan, o) => { const x = l.endpoint.at(-1); n[x] = (n[x] || 0) + 1; const r = w.generateRequestDetails(l, badan, o); if (r.headers.TTL !== 86400 || !r.body.length) throw new Error('rusak'); if (x === 'b') throw Object.assign(new Error('x'), { statusCode: 410 }); if (x === 'c' && n.c < 3) throw Object.assign(new Error('x'), { statusCode: 503 }); };
+    await N.kabari('medan', { judul: 'J'.repeat(500), isi: '😀'.repeat(3000), tag: 't', buka: '' }, { kirim, jeda: 1 });
+    console.log(JSON.stringify([n, D.semua('SELECT endpoint e FROM perangkat ORDER BY 1').map(x => x.e.at(-1))]));`;
+  const h = execFileSync('node', ['--input-type=module', '-e', kode], { env: { ...process.env, DATA_DIR: d }, stdio: ['ignore', 'pipe', 'pipe'] }).toString(); rmSync(d, { recursive: true, force: true });
+  assert.deepEqual(JSON.parse(h.trim().split('\n').at(-1)), [{ a: 1, b: 1, c: 3 }, ['a', 'c']]);
 });

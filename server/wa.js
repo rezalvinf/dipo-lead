@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { writeFileSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { DATA, satu } from './db.js';
-import { dariIklanMeta } from './sumber.js';
+import { dariIklanMeta, namaKontak } from './sumber.js';
 
 const BERKAS = DATA + '/wa.sqlite';
 const diam = { level: 'silent', child: () => diam, trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
@@ -47,6 +47,19 @@ async function terima(m, lama) {
   kait.pesan?.({ id: m.key.id, jid, nomor, nama_wa: m.key.fromMe ? null : m.pushName, sendiri: !!m.key.fromMe, waktu: Number(m.messageTimestamp || 0) * 1000 || Date.now(), lama, meta: dariIklanMeta(normalizeMessageContent(m.message)), ...isi });
 }
 
+// Nama kontak bisa datang sebelum atau sesudah chatnya, jadi disimpan dulu di memori.
+const nama = new Map();
+async function catatNama(daftar, semua) {
+  const berubah = new Set();
+  for (const c of daftar || []) {
+    const n = namaKontak(c);
+    if (!n || !pribadi(c.id)) continue;
+    const { jid } = await kenali({ remoteJid: c.id, remoteJidAlt: c.phoneNumber });
+    for (const j of new Set([jid, c.id, c.lid, c.phoneNumber].filter(Boolean).map(jidNormalizedUser))) if (n.profil || !nama.get(j)?.profil) { nama.set(j, n); berubah.add(j); }
+  }
+  for (const [j, n] of nama) if (semua || berubah.has(j)) kait.nama?.(j, n.nama, n.profil);
+}
+
 export async function sambung(k) {
   if (k) kait = k;
   berhenti = false; clearTimeout(timer);
@@ -60,7 +73,8 @@ export async function sambung(k) {
     getMessage: async key => { const p = satu('SELECT teks FROM pesan WHERE id=? LIMIT 1', key.id); return p?.teks ? { conversation: p.teks } : undefined; }
   });
   s.ev.on('creds.update', auth.saveCreds);
-  s.ev.on('messaging-history.set', async ({ messages }) => { for (const m of messages) await terima(m, true).catch(e => console.error('[WA]', e.message)); kait.status?.(); });
+  s.ev.on('messaging-history.set', async ({ messages, contacts }) => { for (const m of messages) await terima(m, true).catch(e => console.error('[WA]', e.message)); await catatNama(contacts, true).catch(e => console.error('[WA] nama:', e.message)); kait.status?.(); });
+  for (const x of ['contacts.upsert', 'contacts.update']) s.ev.on(x, c => catatNama(c).catch(e => console.error('[WA] nama:', e.message)));
   s.ev.on('messages.upsert', async ({ messages }) => { for (const m of messages) await terima(m, false).catch(e => console.error('[WA]', e.message)); });
   s.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     if (s !== sock) return;

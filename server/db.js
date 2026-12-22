@@ -18,6 +18,7 @@ CREATE INDEX IF NOT EXISTS pesan_waktu ON pesan(jid, waktu);
 CREATE TABLE IF NOT EXISTS prospek(id INTEGER PRIMARY KEY AUTOINCREMENT, jid TEXT UNIQUE, nama TEXT, domisili TEXT, kota_resmi TEXT, unit TEXT, nomor TEXT, catatan TEXT, sapaan TEXT, sumber TEXT,
   dibuat INTEGER NOT NULL, lengkap INTEGER, ditutup INTEGER, sales_id TEXT REFERENCES akun(id), cara TEXT, tahan INTEGER DEFAULT 0, dikirim INTEGER, dibuka INTEGER, wa_dibuka INTEGER, dihubungi INTEGER);
 CREATE TABLE IF NOT EXISTS setelan(kunci TEXT PRIMARY KEY, nilai TEXT);
+CREATE TABLE IF NOT EXISTS perangkat(endpoint TEXT PRIMARY KEY, akun_id TEXT NOT NULL REFERENCES akun(id), p256dh TEXT NOT NULL, auth TEXT NOT NULL);
 `);
 // Kolom tambahan untuk database yang sudah berjalan.
 // selesai: chat ditutup setelah data lengkap. sejak: awal percakapan yang sedang ditangani AI. dipegang: terakhir kali pusat menangani sendiri.
@@ -36,7 +37,7 @@ export const jalan = (sql, ...p) => db.prepare(sql).run(...p);
 const hash = sandi => { const g = randomBytes(16); return g.toString('hex') + ':' + scryptSync(sandi, g, 32).toString('hex'); };
 export const cocok = (sandi, simpan) => { const [g, h] = simpan.split(':'); return timingSafeEqual(Buffer.from(h, 'hex'), scryptSync(sandi, Buffer.from(g, 'hex'), 32)); };
 export const sandiAcak = () => Array.from(randomBytes(10), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-export const gantiSandi = (id, sandi) => { jalan('UPDATE akun SET sandi=? WHERE id=?', hash(sandi), id); jalan('DELETE FROM sesi WHERE akun_id=?', id); };
+export const gantiSandi = (id, sandi) => { jalan('UPDATE akun SET sandi=? WHERE id=?', hash(sandi), id); jalan('DELETE FROM sesi WHERE akun_id=?', id); jalan('DELETE FROM perangkat WHERE akun_id=?', id); };
 const sidik = t => createHash('sha256').update(t).digest('hex');
 export function buatSesi(id) { const t = randomBytes(32).toString('hex'); jalan('INSERT INTO sesi VALUES(?,?,?)', sidik(t), id, Date.now() + 14 * 864e5); return t; }
 export const bacaSesi = t => t ? satu('SELECT a.id,a.peran,a.nama,a.wilayah FROM sesi s JOIN akun a ON a.id=s.akun_id WHERE s.token=? AND s.habis>?', sidik(t), Date.now()) : undefined;
@@ -109,6 +110,7 @@ export function simpanPesan({ id, jid, dari, teks, media = null, mime = null, wa
   return true;
 }
 
+export const namaiChat = (jid, nama, timpa) => jalan(`UPDATE chat SET nama_wa=? WHERE jid=?${timpa ? '' : ' AND nama_wa IS NULL'}`, nama.slice(0, 120), jid);
 export const pegang = jid => jalan('UPDATE chat SET ai=0, dipegang=? WHERE jid=?', Date.now(), jid);
 // Tidak ditutup kalau prospek mengirim pesan baru saat AI sedang mengirim penutup.
 export const selesaikan = (jid, sampai) => jalan("UPDATE chat SET selesai=? WHERE jid=? AND NOT EXISTS(SELECT 1 FROM pesan WHERE jid=chat.jid AND dari='prospek' AND waktu>?)", Date.now(), jid, sampai);
@@ -141,5 +143,5 @@ export function operOtomatis(id) {
   oper(id, s, 'otomatis');
   return s;
 }
-export const daftarProspek = () => semua('SELECT * FROM prospek ORDER BY COALESCE(dikirim,lengkap,dibuat) DESC LIMIT 1000')
+export const daftarProspek = () => semua('SELECT p.*, (SELECT nama_wa FROM chat c WHERE c.jid=p.jid) nama_wa FROM prospek p ORDER BY COALESCE(dikirim,lengkap,dibuat) DESC LIMIT 1000')
   .map(p => ({ ...p, status: statusProspek(p), wilayah: p.domisili ? wilayahnya(p) : null }));

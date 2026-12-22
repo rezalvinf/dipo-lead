@@ -7,3 +7,11 @@ export function dariIklanMeta(isi) {
   }
   return false;
 }
+
+// Nama yang dipasang orangnya di WhatsApp diutamakan. Nama lain hanya cadangan, dan tidak dipakai kalau isinya cuma nomor.
+export function namaKontak(c) {
+  const profil = String(c?.notify || '').trim();
+  if (profil) return { nama: profil, profil: true };
+  const lain = [c?.name, c?.verifiedName, c?.username].map(x => String(x || '').trim()).find(x => /\p{L}/u.test(x));
+  return lain ? { nama: lain, profil: false } : null;
+}

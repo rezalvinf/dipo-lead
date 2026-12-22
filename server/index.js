@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import * as D from './db.js';
 import { pikir, pembuka } from './ai.js';
+import * as N from './notif.js';
 import { wa, mulaiSambung, putuskan, kirim, idBaru, tandaiDibaca, pernahSambung } from './wa.js';
 
 const SIMULASI = process.env.SIMULASI === '1', HTTPS = process.env.HTTPS === '1', PORT = Number(process.env.PORT || 3000);
@@ -12,6 +13,17 @@ const TUNDA = Number(process.env.TUNDA_AI ?? (SIMULASI ? 900 : 6000)), MAKS_AI =
 const pendengar = new Set();
 const siar = () => { for (const p of pendengar) p.write('data: baru\n\n'); };
 setInterval(() => { for (const p of pendengar) p.write(': hidup\n\n'); }, 25000).unref();
+
+// ---------- notifikasi ----------
+const kabari = (akun, isi) => { if (SIMULASI) console.log('[Notif]', akun, JSON.stringify(isi)); N.kabari(akun, isi).catch(e => console.error('[Notif]', e.message)); };
+function kabariSales(id) {
+  const p = D.satu('SELECT * FROM prospek WHERE id=?', id);
+  if (p?.sales_id) kabari(p.sales_id, { judul: 'Prospek baru: ' + (p.nama || p.nomor || 'Tanpa nama'), isi: [p.unit, p.domisili].filter(Boolean).join(', '), tag: 'prospek-' + p.id, buka: '#prospek=' + p.id });
+}
+function kabariPusat(m) {
+  const c = D.satu('SELECT c.nomor, c.nama_wa, p.nama FROM chat c LEFT JOIN prospek p ON p.jid=c.jid WHERE c.jid=?', m.jid);
+  kabari('pusat', { judul: c.nama || c.nama_wa || c.nomor || 'Chat baru', isi: m.teks || 'Mengirim media', tag: 'chat-' + m.jid, buka: '#chat=' + encodeURIComponent(m.jid) });
+}
 
 // ---------- alur AI ----------
 const antre = new Map(), berjalan = new Set(), dariKita = new Set();
@@ -38,7 +50,8 @@ async function proses(jid) {
     const sudahDitutup = !!p.ditutup;
     // Setelah data lengkap, yang diperbarui hanya catatan, supaya sales melihat pertanyaan terakhir.
     p = D.ubahProspek(p.id, sudahDitutup ? { catatan: h.catatan } : { nama: h.nama, domisili: h.domisili, kota_resmi: h.kota_resmi, unit: h.unit, nomor: h.nomor, catatan: h.catatan, sapaan: h.sapaan });
-    D.operOtomatis(p.id); siar();
+    if (D.operOtomatis(p.id)) kabariSales(p.id);
+    siar();
     const adaBaru = D.satu("SELECT 1 x FROM pesan WHERE jid=? AND dari='prospek' AND waktu>? LIMIT 1", jid, awal ?? 0);
     if (adaBaru && (sudahDitutup || !p.lengkap)) return jadwalkan(jid);
     if (h.ke_admin) { if (h.balasan) await kirimPesan(jid, buka + h.balasan, 'ai', true); D.pegang(jid); }
@@ -73,10 +86,11 @@ function pesanMasuk(m) {
       tandaiSumber(m);
       jadwalkan(m.jid);
     } else if (m.meta) tandaiSumber(m);
+    kabariPusat(m);
   }
   siar();
 }
-const kait = { pesan: pesanMasuk, status: () => {
+const kait = { pesan: pesanMasuk, nama: D.namaiChat, status: () => {
   if (wa.status === 'tersambung') {
     D.aturNilai('wa_aktif', '1'); if (!D.nilai('wa_sejak')) D.aturNilai('wa_sejak', String(Date.now()));
     // Lanjutkan chat yang belum sempat dijawab saat server mati.
@@ -92,7 +106,7 @@ const prospek = id => wajib(D.satu('SELECT * FROM prospek WHERE id=?', Number(id
 const sales = id => wajib(D.satu("SELECT id,nama FROM akun WHERE id=? AND peran='sales'", String(id)), 'Sales tidak ditemukan', 404);
 const chat = jid => wajib(D.satu('SELECT * FROM chat WHERE jid=?', String(jid)), 'Chat tidak ditemukan', 404);
 const SELESAI = 'Chat ini sudah selesai. Chat terbuka lagi kalau prospek mengirim pesan baru';
-const kartuSales = p => ({ id: p.id, nama: p.nama, domisili: p.domisili, unit: p.unit, nomor: p.nomor, catatan: p.catatan, sapaan: p.sapaan, dikirim: p.dikirim, dibuka: p.dibuka, wa_dibuka: p.wa_dibuka, dihubungi: p.dihubungi });
+const kartuSales = p => ({ id: p.id, nama: p.nama, domisili: p.domisili, unit: p.unit, nomor: p.nomor, catatan: p.catatan, sapaan: p.sapaan, sumber: p.sumber, dikirim: p.dikirim, dibuka: p.dibuka, wa_dibuka: p.wa_dibuka, dihubungi: p.dihubungi });
 
 const PUSAT = {
   'GET /api/state': () => ({
@@ -106,8 +120,8 @@ const PUSAT = {
   'POST /api/chat/ai': b => { const c = chat(b.jid); wajib(!c.selesai, SELESAI, 409); if (!b.nyala) D.pegang(c.jid); else { D.jalan('UPDATE chat SET ai=1, balasan_ai=0, dipegang=NULL WHERE jid=?', c.jid); D.pastikanProspek(c.jid); if (D.satu('SELECT dari FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 1', c.jid)?.dari === 'prospek') jadwalkan(c.jid); } },
   'POST /api/chat/baca': b => { const c = chat(b.jid); if (c.belum_dibaca) { tandaiDibaca(c.jid, D.semua("SELECT id FROM pesan WHERE jid=? AND dari='prospek' ORDER BY waktu DESC LIMIT ?", c.jid, c.belum_dibaca).map(x => x.id)); D.jalan('UPDATE chat SET belum_dibaca=0 WHERE jid=?', c.jid); } },
   'POST /api/prospek/buat': b => { const c = chat(b.jid); return { id: D.pastikanProspek(c.jid).id }; },
-  'POST /api/prospek/ubah': b => { const p = prospek(b.id), d = {}; for (const k of ['nama', 'domisili', 'unit', 'nomor', 'catatan']) if (typeof b[k] === 'string') d[k] = b[k]; if (d.domisili !== undefined && d.domisili.trim() !== (p.domisili || '')) d.kota_resmi = ''; D.ubahProspek(p.id, d); const s = D.operOtomatis(p.id); return { sales: s && sales(s).nama }; },
-  'POST /api/prospek/oper': b => { const p = prospek(b.id), s = sales(b.sales); D.jalan('UPDATE prospek SET tahan=1 WHERE id=?', p.id); D.oper(p.id, s.id, 'manual'); return { sales: s.nama }; },
+  'POST /api/prospek/ubah': b => { const p = prospek(b.id), d = {}; for (const k of ['nama', 'domisili', 'unit', 'nomor', 'catatan']) if (typeof b[k] === 'string') d[k] = b[k]; if (d.domisili !== undefined && d.domisili.trim() !== (p.domisili || '')) d.kota_resmi = ''; D.ubahProspek(p.id, d); const s = D.operOtomatis(p.id); if (s) kabariSales(p.id); return { sales: s && sales(s).nama }; },
+  'POST /api/prospek/oper': b => { const p = prospek(b.id), s = sales(b.sales); D.jalan('UPDATE prospek SET tahan=1 WHERE id=?', p.id); D.oper(p.id, s.id, 'manual'); if (p.sales_id !== s.id) kabariSales(p.id); return { sales: s.nama }; },
   'POST /api/prospek/tarik': b => { const p = prospek(b.id); D.jalan('UPDATE prospek SET sales_id=NULL, cara=NULL, dikirim=NULL, dibuka=NULL, wa_dibuka=NULL, dihubungi=NULL, tahan=1, lengkap=COALESCE(lengkap,?) WHERE id=?', Date.now(), p.id); },
   'POST /api/sales/sandi': b => { const s = sales(b.id), sandi = D.sandiAcak(); D.gantiSandi(s.id, sandi); return { sandi }; },
   'POST /api/sales/nama': b => { const s = sales(b.id), n = String(b.nama || '').trim(); wajib(n && n.length <= 60, 'Nama belum diisi'); D.jalan('UPDATE akun SET nama=? WHERE id=?', n, s.id); },
@@ -130,8 +144,8 @@ function batasi(kunci) { const g = gagalMasuk.get(kunci); if (g && g.n >= 8 && D
 function catatGagal(kunci) { const g = gagalMasuk.get(kunci); gagalMasuk.set(kunci, g && Date.now() - g.t < 15 * 60000 ? { n: g.n + 1, t: g.t } : { n: 1, t: Date.now() }); if (gagalMasuk.size > 5000) gagalMasuk.clear(); }
 
 async function isiBadan(req) { let s = ''; for await (const c of req) { s += c; if (s.length > 100000) throw new Tolak(413, 'Data terlalu besar'); } try { return s ? JSON.parse(s) : {}; } catch { throw new Tolak(400, 'Data tidak terbaca'); } }
-const TIPE = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', png: 'image/png' };
-const BERKAS = new Set(['index.html', 'style.css', 'app.js', 'mitsubishi.png', 'dipo.png', 'ikon.png']);
+const TIPE = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', png: 'image/png', webmanifest: 'application/manifest+json' };
+const BERKAS = new Set(['index.html', 'style.css', 'app.js', 'mitsubishi.png', 'dipo.png', 'ikon.png', 'ikon-180.png', 'ikon-192.png', 'ikon-512.png', 'ikon-penuh.png', 'ikon-lencana.png', 'sw.js', 'manifest.webmanifest']);
 const kue = (t, umur) => `sesi=${t}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${umur}${HTTPS ? '; Secure' : ''}`;
 
 const server = http.createServer(async (req, res) => {
@@ -164,6 +178,14 @@ const server = http.createServer(async (req, res) => {
       wajib(String(b.baru || '').length >= 8, 'Kata sandi baru minimal 8 karakter'); D.gantiSandi(akun.id, String(b.baru));
       res.setHeader('Set-Cookie', kue(D.buatSesi(akun.id), 14 * 86400)); return json(200);
     }
+    if (rute === 'GET /api/notif') return json(200, { kunci: N.kunciPublik });
+    if (rute === 'POST /api/notif') {
+      const b = await isiBadan(req), l = wajib(N.sahkan(b), 'Perangkat ini tidak bisa menerima notifikasi');
+      N.daftar(akun.id, l);
+      if (b.baru) kabari(akun.id, { judul: 'Notifikasi sudah nyala', isi: akun.peran === 'pusat' ? 'Setiap chat masuk akan muncul di sini.' : 'Setiap prospek baru akan muncul di sini.', tag: 'coba', buka: '' });
+      return json(200);
+    }
+    if (rute === 'POST /api/notif/hapus') { N.hapus(akun.id, (await isiBadan(req)).endpoint); return json(200); }
     if (rute === 'GET /api/langsung') { res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }); res.write(': mulai\n\n'); pendengar.add(res); req.on('close', () => pendengar.delete(res)); return; }
     if (rute.startsWith('GET /api/media/')) {
       wajib(akun.peran === 'pusat', 'Tidak ditemukan', 404);

@@ -13,11 +13,13 @@ Pemilik bukan programmer: jawab singkat dengan bahasa Indonesia sederhana.
 - Oper otomatis: Jabodetabek dibagi rata ke Jakarta 1 dan 2; Surabaya, Medan, Pekanbaru maksimal 80 km. Di luar itu, tidak dikenali, atau nama daerah ganda tetap di pusat.
 - Pusat melihat semua prospek dan chat, membalas dari website, serta bisa mengoper manual atau menarik prospek. Yang pernah diatur manual tidak dioper otomatis lagi.
 - 5 akun sales hanya melihat prospek miliknya, dengan tombol "Chat di WhatsApp" dan "Tandai sudah di-chat". Pusat melihat mana yang belum di-chat dan sudah berapa lama.
+- Notifikasi HP: pusat dikabari setiap chat masuk, sales dikabari setiap prospek baru di inbox-nya. Berlaku di semua perangkat yang menyalakannya.
+- Tab Per agent: pusat melihat prospek tiap sales dan pusat, dengan saringan sumber, status, dan waktu.
 - Tidak ada blast.
 
 ## Struktur
-- `server/`: `index.js` (web dan API), `db.js` (SQLite), `ai.js` (Gemini), `wa.js` (Baileys), `sumber.js` (tanda iklan Meta)
-- `public/`: tampilan website, `area.js` (aturan wilayah), `daerah.json` (besar, jangan dibuka)
+- `server/`: `index.js` (web dan API), `db.js` (SQLite), `ai.js` (Gemini), `wa.js` (Baileys), `sumber.js` (tanda iklan Meta), `notif.js` (notifikasi HP)
+- `public/`: tampilan website, `area.js` (aturan wilayah), `daerah.json` (besar, jangan dibuka), `manifest.webmanifest` dan `ikon-*.png` (bisa dipasang sebagai aplikasi)
 - `demo/`: versi demo; `test/`: uji otomatis
 - `data/`: database, media, dan kunci WhatsApp; tidak masuk git
 
