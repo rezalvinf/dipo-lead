@@ -14,13 +14,35 @@ export function pembuka(kini = new Date()) {
 const padat = s => s.toLowerCase().replace(/\s/g, '');
 const barisHarga = (harga, unit) => (harga || '').split('\n').map(x => x.trim()).filter(x => unit && padat(x.split(' - ')[0]) === padat(unit));
 
+// Satu tipe satu baris, supaya enak dibaca di WhatsApp. Kosong kalau unitnya tidak ada di daftar harga.
+function daftarHarga(harga, unit, pilih = () => true) {
+  const b = barisHarga(harga, unit).filter(pilih); if (!b.length) return '';
+  return `Berikut harga OTR Jabodetabek untuk ${b[0].split(' - ')[0].split(':')[0].trim()}:\n\n${b.map(x => '• ' + (x.includes(' - ') ? x.slice(x.indexOf(' - ') + 3) : x)).join('\n')}\n\nHarga bisa berubah, dan warna tertentu bisa lebih tinggi.`;
+}
+const RUPIAH = /Rp\s?\d[\d.]*\d/g;
+// Merapikan jawaban Gemini. Penanda {HARGA unit} diganti daftar harga dari Pengaturan. Kalau Gemini tetap menulis banyak harga
+// dalam satu baris, daftarnya disusun ulang. Pertanyaan data dipisah dari jawabannya dengan baris kosong.
+export function tata(teks, { harga, unit }) {
+  let t = String(teks || '').replace(/[ \t]*\{\s*HARGA[ :_-]*([^}\n]*)\}[.,:]?[ \t]*/gi, (_, u) => `\n\n${daftarHarga(harga, u.trim() || unit) || `Untuk harga ${u.trim() || unit || 'unit ini'}, ${KONFIRMASI}`}\n\n`);
+  if (t.split('\n').some(b => (b.match(RUPIAH) || []).length > 1)) {
+    const angka = (t.match(RUPIAH) || []).map(padat), milik = barisHarga(harga, unit).map(x => padat(x.match(RUPIAH)?.[0] || ''));
+    if (angka.every(a => milik.includes(a))) {
+      const sisa = t.split(/(?<=[.!?])\s+|\n+/).filter(k => k.trim() && !/Rp\s?\d|\bOTR\b|harga[^.]*berubah|^(berikut|untuk)[^.?]*harga[^.?]*:$/i.test(k)).join(' ');
+      t = daftarHarga(harga, unit, x => angka.includes(padat(x.match(RUPIAH)?.[0] || ''))) + '\n\n' + sisa;
+    }
+  }
+  t = t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const m = /^([^]*[.!?])[ \t]+([^.!?\n]+\?)$/.exec(t);
+  return m && m[1].length > 60 ? m[1] + '\n\n' + m[2] : t;
+}
+
 // Jawaban baku untuk harga, diskon, stok, dan angsuran. Harga dijawab sekali, begitu unitnya diketahui.
 function jawabBaku(pesan, unit, harga) {
   const tanya = pesan.filter(m => m.dari === 'prospek').map(m => m.teks || ''), terakhir = tanya.at(-1) || '', h = [];
   const sudah = pesan.some(m => m.dari !== 'prospek' && /harga OTR|untuk harga/i.test(m.teks || ''));
   if (tanya.some(t => TANYA_HARGA.test(t)) && (!sudah || TANYA_HARGA.test(terakhir))) {
-    const b = barisHarga(harga, unit);
-    if (b.length) h.push(`Berikut harga OTR Jabodetabek:\n${b.join('\n')}\nHarga bisa berubah, dan warna tertentu bisa lebih tinggi.`);
+    const b = daftarHarga(harga, unit);
+    if (b) h.push(b);
     else if (unit) h.push('Untuk harga ' + unit + ', ' + KONFIRMASI);
     else h.push('Boleh, kami bantu info harganya.');
   }
@@ -108,7 +130,9 @@ Aturan:
 - Tanyakan satu data per pesan, urutannya unit, domisili, nama. Jangan menanyakan yang sudah diketahui.
 - Jika prospek bertanya, jawab singkat dari INFO, lalu lanjut ke data yang belum ada.
 - Salam dan perkenalan sudah ditambahkan sistem. Jangan menulis salam atau memperkenalkan diri.
-- Jika prospek menanyakan harga: kalau unitnya belum jelas, tanyakan unitnya dulu. Kalau sudah jelas, sebutkan harga unit itu dari HARGA dengan angka persis sama, sebut bahwa itu harga OTR Jabodetabek dan bisa berubah (untuk domisili di luar Jabodetabek, harga daerahnya dikonfirmasi tim sales), lalu tanyakan data yang belum ada. Jangan menghitung, membulatkan, atau memperkirakan harga.
+- Jika prospek menanyakan harga: kalau unitnya belum jelas, tanyakan unitnya dulu. Kalau sudah jelas, tulis penanda {HARGA nama unit}, misalnya {HARGA L300}, di jawaban dan balasan. Sistem menggantinya dengan daftar harga lengkap dan keterangan OTR Jabodetabek, jadi jangan menulis angka harga atau kalimat pengantarnya. Untuk domisili di luar Jabodetabek, tambahkan bahwa harga daerahnya dikonfirmasi tim sales. Lalu tanyakan data yang belum ada.
+- Kalau prospek hanya menanyakan satu tipe tertentu, sebutkan harga tipe itu saja dari HARGA dengan angka persis sama, tanpa penanda, dan sebut bahwa itu harga OTR Jabodetabek. Jangan menghitung, membulatkan, atau memperkirakan harga.
+- Tulis rapi: kalimat pendek, dan pisahkan jawaban dari pertanyaan dengan baris kosong. Kalau menyebut lebih dari dua hal, tulis satu hal per baris diawali "• ". Jangan memakai tanda bintang, pagar, atau format lain.
 - Jika harganya tidak ada di HARGA, atau prospek menanyakan diskon, promo, stok, DP, atau angsuran, jawab "kami perlu konfirmasi dulu ke tim sales kami", lalu tanyakan data yang belum ada. Ini berlaku walaupun INFO berkata lain.
 - Jika ditanya apakah kamu bot atau manusia, jawab jujur bahwa kamu asisten otomatis.
 - Prospek boleh menyebut domisili berupa desa, kelurahan, perumahan, kecamatan, kota, kabupaten, atau provinsi. Terima apa pun yang disebut dan isi domisili serta kota_resmi. Kalau kurang jelas, sistem yang menanyakan kotanya, jadi lanjutkan ke data berikutnya.
@@ -146,8 +170,9 @@ export async function pikirGemini(ctx, { kunci = process.env.GEMINI_API_KEY, mod
   if (!o || typeof o.balasan !== 'string') throw new Error('Jawaban Gemini tidak lengkap');
   for (const k of ['nama', 'domisili', 'kota_resmi', 'unit', 'nomor', 'catatan']) o[k] = String(o[k] || '').trim() || ctx.prospek[k] || null;
   if (o.nomor && !/^(\+?62|0)8\d{7,11}$/.test(o.nomor.replace(/[\s-]/g, ''))) o.nomor = ctx.prospek.nomor || null;
-  o.jawaban = String(o.jawaban || '').trim().slice(0, 1500);
-  o.balasan = o.balasan.slice(0, 1500);
+  const daftar = { harga: ctx.harga, unit: o.unit };
+  o.jawaban = tata(String(o.jawaban || '').slice(0, 1500), daftar);
+  o.balasan = tata(o.balasan.slice(0, 1500), daftar);
   return pastikanDaerah(ctx, o);
 }
 

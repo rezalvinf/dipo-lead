@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import { createECDH, randomBytes, scryptSync } from 'node:crypto';
 import { alamat, cocok, hash, penjaga, perluDiperbarui, sandiLemah } from '../server/masuk.js';
-import { pikir, pikirGemini, pembuka, gemini, jagaGemini } from '../server/ai.js';
+import { pikir, pikirGemini, tata, pembuka, gemini, jagaGemini } from '../server/ai.js';
 import { cekWilayah, pasangDaerah } from '../public/area.js';
 import { dariIklanMeta, namaKontak } from '../server/sumber.js';
 
@@ -70,7 +70,7 @@ test('data lengkap membuat chat selesai, lalu terbuka lagi dan dijawab saat pros
   const b = await ngobrol('081200000002', 'bisa tukar tambah?'), ps = await isiChat(a);
   assert.match(b.catatan, /tukar tambah/); assert.equal(b.sales_id, a.sales_id); assert.equal((await kotak(a)).selesai, null);
   assert.equal(ps.length, n + 2); assert.equal(ps.at(-1).dari, 'ai'); assert.doesNotMatch(ps.at(-1).teks, /akan diteruskan dan secepatnya|berdomisili|Galuh/);
-  await ngobrol('081200000002', 'harga berapa?'); assert.match((await isiChat(a)).at(-1).teks, /Xpander Cross - MT: Rp348/);
+  await ngobrol('081200000002', 'harga berapa?'); assert.match((await isiChat(a)).at(-1).teks, /untuk Xpander Cross:\n\n[^]*\n• MT: Rp348/);
   assert.equal((await req(pusat, 'POST', '/api/chat/kirim', { jid: a.jid, teks: 'Saya bantu ya' })).kode, 200);
 });
 test('nomor yang punya riwayat chat tetap dijawab, kecuali baru ditangani pusat', async () => {
@@ -138,7 +138,7 @@ test('harga dijawab, diskon dikonfirmasi, dan data tetap diminta', async () => {
   const balasan = async p => (await req(pusat, 'GET', '/api/pesan?jid=' + encodeURIComponent(p.jid))).isi.filter(m => m.dari === 'ai').map(m => m.teks);
   const b = await balasan(await ngobrol('081200000011', 'harga berapa?', 'l300', 'ada diskon?', 'Bekasi', 'Andi'));
   assert.match(b[0], /^Halo ka selamat (pagi|siang|sore|malam), dengan saya Galuh dari Dealer Mitsubishi DIPO\./); assert.match(b[0], /Unit apa/);
-  assert.match(b[1], /OTR Jabodetabek[^]*L300 - Cab Chassis: Rp243\.000\.000[^]*berdomisili/); assert.doesNotMatch(b[1], /Triton/);
+  assert.match(b[1], /OTR Jabodetabek untuk L300:\n\n• Pick Up Flat Deck: Rp245\.500\.000\n• Cab Chassis: Rp243\.000\.000\n\nHarga bisa berubah[^]*\n\n[^\n]*berdomisili/); assert.doesNotMatch(b[1], /Triton/);
   assert.match(b[2], /diskon, stok, dan angsuran, kami perlu konfirmasi dulu ke tim sales kami[^]*berdomisili/);
   assert.equal(b.filter(t => t.includes('dengan saya Galuh')).length, 1); assert.equal(b.filter(t => t.includes('Rp243')).length, 1);
   const c = await balasan(await ngobrol('081200000012', 'harga fuso canter?', 'Depok', 'Tono, harga berapa?'));
@@ -297,4 +297,16 @@ test('pusat bisa mengetik kata sandi pilihan sales', async () => {
   for (const baru of ['pendek', 'jakarta212345']) assert.equal((await set({ id: 'jakarta2', baru })).kode, 400); assert.equal((await req(s.kue.find(k => k.startsWith('sesi=')).split(';')[0], 'GET', '/api/state')).kode, 200, 'yang ditolak tidak mengubah apa pun');
   assert.equal((await set({ id: 'jakarta2', baru: 'Sepatu Biru 2 Pasang' })).kode, 200); assert.equal(await milik('jakarta2'), 1); assert.equal((await login('jakarta2', 'Sepatu Biru 2 Pasang')).kode, 200);
   assert.equal((await set({ id: 'pusat', baru: 'Sepatu Biru 2 Pasang' })).kode, 404, 'tidak bisa dipakai untuk akun pusat');
+});
+test('jawaban harga dari Gemini ditulis rapi satu tipe per baris', async () => {
+  const harga = 'Pajero Sport - Dakar 4x2 AT: Rp694.000.000\nPajero Sport - GLX 4x4 MT: Rp620.500.000\nPajero Sport - Exceed 4x2 MT: Rp591.000.000\nL300 - Cab Chassis: Rp243.000.000', o = { harga, unit: 'Pajero Sport' };
+  const rapi = 'Berikut harga OTR Jabodetabek untuk Pajero Sport:\n\n• Dakar 4x2 AT: Rp694.000.000\n• GLX 4x4 MT: Rp620.500.000\n• Exceed 4x2 MT: Rp591.000.000\n\nHarga bisa berubah, dan warna tertentu bisa lebih tinggi.', tanya = 'Boleh tahu saat ini Bapak/Ibu berdomisili di mana?';
+  assert.equal(tata(`{HARGA Pajero Sport} ${tanya}`, o), rapi + '\n\n' + tanya); assert.equal(tata('{harga}', o), rapi);
+  assert.equal(tata('Untuk Pajero Sport - Dakar 4x2 AT harganya Rp694.000.000, Pajero Sport - GLX 4x4 MT harganya Rp620.500.000, dan Pajero Sport - Exceed 4x2 MT harganya Rp591.000.000. Harga tersebut adalah OTR Jabodetabek dan bisa berubah. ' + tanya, o), rapi + '\n\n' + tanya, 'paragraf panjang disusun ulang');
+  assert.doesNotMatch(tata('Dakar Rp694.000.000 dan GLX Rp620.500.000. ' + tanya, o), /Exceed/, 'hanya tipe yang disebut');
+  const satu = 'Harga Dakar 4x2 AT Rp694.000.000, OTR Jabodetabek dan bisa berubah.'; assert.equal(tata(satu + ' ' + tanya, o), satu + '\n\n' + tanya);
+  assert.match(tata('{HARGA Fuso Canter} ' + tanya, o), /^Untuk harga Fuso Canter, kami perlu konfirmasi[^{]*\n\nBoleh tahu/);
+  assert.equal(tata('Baik ka. Unit apa yang dicari?', o), 'Baik ka. Unit apa yang dicari?'); assert.equal(tata(undefined, o), '');
+  const g = await pikirGemini({ prospek: { nomor: '0812' }, pesan: [{ dari: 'prospek', teks: 'harga pajero sport' }], unit: ['Pajero Sport'], info: '-', harga }, { kunci: 'x', ambil: async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ unit: 'Pajero Sport', jawaban: '{HARGA Pajero Sport}', balasan: '{HARGA Pajero Sport} ' + tanya }) }] } }] })) });
+  assert.equal(g.jawaban, rapi); assert.equal(g.balasan, rapi + '\n\n' + tanya);
 });
