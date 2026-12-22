@@ -22,7 +22,7 @@ Buka http://localhost:3000. Mode ini tidak menyambung ke WhatsApp.
 
 1. Salin folder ini ke `/opt/dipo-lead`, lalu jalankan `npm install --omit=dev`.
 2. Salin `.env.example` menjadi `.env`, isi `PUSAT_PASSWORD` dan `GEMINI_API_KEY`.
-3. Jalankan `npm start` sekali. Kata sandi awal 5 akun sales tampil di terminal **satu kali saja**, jadi simpan. Kalau terlewat, buat kata sandi baru dari menu Akun sales.
+3. Jalankan `npm start` sekali. Kata sandi awal 5 akun sales tampil di terminal **satu kali saja**, jadi simpan. Kalau terlewat, buat kata sandi baru dari menu Akun sales. Sales lalu diminta membuat kata sandinya sendiri saat pertama masuk.
 4. Hentikan dengan Ctrl+C, lalu pasang sebagai layanan supaya hidup terus. Buat `/etc/systemd/system/dipo-lead.service`:
 
 ```

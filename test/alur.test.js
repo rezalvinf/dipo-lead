@@ -101,7 +101,7 @@ test('balasan pusat menghentikan AI', async () => {
 });
 test('sales hanya melihat miliknya dan tidak bisa memakai fitur pusat', async () => {
   const s = await masuk('surabaya'), st = (await req(s, 'GET', '/api/state')).isi;
-  assert.deepEqual(Object.keys(st), ['prospek']); st.prospek.reverse(); assert.deepEqual(st.prospek.map(p => p.nama), ['Budi', 'Joko']); assert.ok(!('jid' in st.prospek[0])); assert.equal(st.prospek[0].sumber, 'Google');
+  assert.deepEqual(Object.keys(st).sort(), ['prospek', 'sandi_sendiri']); st.prospek.reverse(); assert.deepEqual(st.prospek.map(p => p.nama), ['Budi', 'Joko']); assert.ok(!('jid' in st.prospek[0])); assert.equal(st.prospek[0].sumber, 'Google');
   const lain = await prospek('081200000001');
   assert.equal((await req(s, 'POST', '/api/inbox/buka', { id: lain.id })).kode, 404);
   for (const r of ['/api/prospek/oper', '/api/chat/kirim', '/api/sales/sandi', '/api/setelan', '/api/wa/sambung']) assert.equal((await req(s, 'POST', r, { id: 1 })).kode, 404);
@@ -276,4 +276,14 @@ test('permintaan dari situs lain ditolak, dan tajuk keamanan terpasang di mode H
     const r = await login('pusat', 'contoh-uji-saja', { u }); assert.equal(r.kode, 200); for (const k of r.kue) assert.match(k, /^__Host-(sesi|kenal)=.*Path=\/; HttpOnly; SameSite=Strict; .*Secure/);
     assert.equal((await fetch(u + '/api/state', { headers: { cookie: r.kue[0].split(';')[0] } })).status, 200); assert.equal((await fetch(u + '/api/state', { headers: { cookie: r.kue[0].split(';')[0].replace('__Host-', '') } })).status, 401);
   } finally { p.kill(); await new Promise(x => p.on('exit', x)); rmSync(d, { recursive: true, force: true }); }
+});
+test('sales membuat kata sandi sendiri tanpa bantuan pusat', async () => {
+  const awal = (await req(pusat, 'POST', '/api/sales/sandi', { id: 'surabaya' })).isi.sandi, r1 = await login('surabaya', awal), s = r1.kue.find(k => k.startsWith('sesi=')).split(';')[0];
+  const milik = async id => (await req(pusat, 'GET', '/api/state')).isi.sales.find(x => x.id === id).sendiri, medan = await milik('medan');
+  assert.equal((await req(s, 'GET', '/api/state')).isi.sandi_sendiri, false); assert.equal(await milik('surabaya'), 0);
+  assert.equal((await req(s, 'POST', '/api/sandi', { lama: 'salah', baru: 'payung-kereta-melati-4' })).kode, 403); assert.equal((await req(s, 'POST', '/api/sandi', { lama: awal, baru: 'surabaya12345' })).kode, 400);
+  const g = await req(s, 'POST', '/api/sandi', { lama: awal, baru: 'payung-kereta-melati-4', id: 'medan' }); assert.equal(g.kode, 200);
+  assert.equal(await milik('surabaya'), 1); assert.equal(await milik('medan'), medan, 'akun lain tidak tersentuh');
+  assert.equal((await req(s, 'GET', '/api/state')).kode, 401, 'sesi lama keluar'); assert.equal((await login('surabaya', awal)).kode, 401); assert.equal((await login('surabaya', 'payung-kereta-melati-4')).kode, 200);
+  await req(pusat, 'POST', '/api/sales/sandi', { id: 'surabaya' }); assert.equal(await milik('surabaya'), 0, 'dibuatkan pusat lagi berarti diminta membuat lagi');
 });
