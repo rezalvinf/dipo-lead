@@ -1,0 +1,30 @@
+# Prospek DIPO
+
+Repo ini PUBLIC. Jangan pernah commit `.env`, `data/`, API key, kata sandi, atau nomor dan chat asli.
+Pemilik bukan programmer: jawab singkat dengan bahasa Indonesia sederhana.
+
+## Aturan produk (jangan diubah tanpa diminta)
+- Prospek iklan Meta CTWA dan Google Ads masuk ke satu nomor WA Business lewat Baileys. AI menanyakan unit, domisili, dan nama, satu per pesan. Nomor WA diambil otomatis. Pertanyaan prospek masuk ke catatan.
+- AI tidak menjanjikan harga, diskon, stok, atau angsuran. Setelah data lengkap, AI mengirim penutup satu kali lalu diam. AI juga diam kalau pusat membalas.
+- Oper otomatis: Jabodetabek dibagi rata ke Jakarta 1 dan 2; Surabaya, Medan, Pekanbaru maksimal 80 km. Di luar itu, tidak dikenali, atau nama daerah ganda tetap di pusat.
+- Pusat melihat semua prospek dan chat, membalas dari website, serta bisa mengoper manual atau menarik prospek. Yang pernah diatur manual tidak dioper otomatis lagi.
+- 5 akun sales hanya melihat prospek miliknya, dengan tombol "Chat di WhatsApp" dan "Tandai sudah di-chat". Pusat melihat mana yang belum di-chat dan sudah berapa lama.
+- Tidak ada blast.
+
+## Struktur
+- `server/`: `index.js` (web dan API), `db.js` (SQLite), `ai.js` (Gemini), `wa.js` (Baileys)
+- `public/`: tampilan website, `area.js` (aturan wilayah), `daerah.json` (besar, jangan dibuka)
+- `demo/`: versi demo; `test/`: uji otomatis
+- `data/`: database, media, dan kunci WhatsApp; tidak masuk git
+
+## Perintah
+- `npm ci`: pasang paket (Node 22.16 ke atas)
+- `npm test`: uji otomatis, wajib lulus sebelum commit
+- `npm run coba`: mode simulasi tanpa WhatsApp, buka http://localhost:3000
+- `npm start`: mode produksi
+
+## Produksi (Railway)
+- Variabel: `PUSAT_PASSWORD`, `GEMINI_API_KEY`, `HTTPS=1`, `DATA_DIR` (arahkan ke volume, misalnya `/data`). `PORT` diisi Railway.
+- Wajib memakai volume; tanpa itu data dan sambungan WhatsApp hilang setiap deploy.
+- Jalankan satu server (1 replica) saja untuk satu nomor.
+- Kata sandi awal 5 akun sales tampil satu kali di log pertama.

@@ -1,0 +1,16 @@
+{
+  "name": "dipo-lead",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.16" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "coba": "SIMULASI=1 node --env-file-if-exists=.env server/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "baileys": "7.2.4",
+    "qrcode": "1.5.4"
+  }
+}
