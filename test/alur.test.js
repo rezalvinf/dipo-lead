@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import { createECDH, randomBytes, scryptSync } from 'node:crypto';
 import { alamat, cocok, hash, penjaga, perluDiperbarui, sandiLemah } from '../server/masuk.js';
-import { pikir, pikirGemini, pembuka, gemini } from '../server/ai.js';
+import { pikir, pikirGemini, pembuka, gemini, jagaGemini } from '../server/ai.js';
 import { cekWilayah, pasangDaerah } from '../public/area.js';
 import { dariIklanMeta, namaKontak } from '../server/sumber.js';
 
@@ -223,7 +223,11 @@ test('Gemini: format cadangan dicoba, kota ditanyakan, dan kegagalan tercatat', 
   const salah = console.error; console.error = () => {};
   try { const c = await pikir(ctx, { kunci: 'x', jeda: 1, ambil: async () => { n++; return new Response('quota', { status: 429 }); } }); assert.equal(n, 2); assert.ok(c.balasan); assert.equal(gemini.oke, false); assert.match(gemini.salah, /Kuota/);
     await pikir(ctx, { kunci: 'x', ambil: async () => new Response('API key not valid', { status: 400 }) }); assert.match(gemini.salah, /Kunci API ditolak/); await pikir(ctx, { kunci: 'x', ambil: async () => jawab() }); assert.equal(gemini.oke, true); } finally { console.error = salah; gemini.ada = false; }
-  assert.equal((await req(pusat, 'POST', '/api/gemini/tes')).isi.ada, false); assert.equal((await req(await masuk('jakarta2'), 'POST', '/api/gemini/tes')).kode, 404);
+  // Dicek sendiri: gagal dulu, dicoba lagi, lalu berhenti setelah berjalan.
+  gemini.ada = true; gemini.oke = null; let k = 0, kabar = 0; console.error = () => {}; const catat = console.log; console.log = () => {};
+  const t = jagaGemini(() => { kabar++; }, { kunci: 'x', jeda: 20, ambil: async () => { k++; return k === 1 ? new Response('kunci', { status: 403 }) : jawab(); } });
+  try { for (let i = 0; i < 100 && gemini.oke !== true; i++) await tidur(10); assert.equal(gemini.oke, true); assert.equal(kabar, 2); await tidur(80); assert.equal(k, 2, 'tidak memakai kuota lagi setelah berjalan'); } finally { clearInterval(t); console.error = salah; console.log = catat; gemini.ada = false; }
+  assert.equal(jagaGemini(() => {}), undefined, 'tanpa kunci tidak ada yang dicek');
 });
 test('chat dihapus pusat, lalu nomor yang sama mulai dari awal', async () => {
   const p = await ngobrol('081200000071', 'l300', 'Medan', 'Contoh Hapus'), lain = await prospek('081200000064'), n = (await isiChat(lain)).length; assert.equal(p.sales_id, 'medan');
@@ -286,4 +290,11 @@ test('sales membuat kata sandi sendiri tanpa bantuan pusat', async () => {
   assert.equal(await milik('surabaya'), 1); assert.equal(await milik('medan'), medan, 'akun lain tidak tersentuh');
   assert.equal((await req(s, 'GET', '/api/state')).kode, 401, 'sesi lama keluar'); assert.equal((await login('surabaya', awal)).kode, 401); assert.equal((await login('surabaya', 'payung-kereta-melati-4')).kode, 200);
   await req(pusat, 'POST', '/api/sales/sandi', { id: 'surabaya' }); assert.equal(await milik('surabaya'), 0, 'dibuatkan pusat lagi berarti diminta membuat lagi');
+});
+test('pusat bisa mengetik kata sandi pilihan sales', async () => {
+  const set = b => req(pusat, 'POST', '/api/sales/sandi', b), milik = async id => (await req(pusat, 'GET', '/api/state')).isi.sales.find(x => x.id === id).sendiri;
+  await set({ id: 'jakarta2' }); const s = await login('jakarta2', (await set({ id: 'jakarta2', baru: '' })).isi.sandi); assert.equal(s.kode, 200); assert.equal(await milik('jakarta2'), 0);
+  for (const baru of ['pendek', 'jakarta212345']) assert.equal((await set({ id: 'jakarta2', baru })).kode, 400); assert.equal((await req(s.kue.find(k => k.startsWith('sesi=')).split(';')[0], 'GET', '/api/state')).kode, 200, 'yang ditolak tidak mengubah apa pun');
+  assert.equal((await set({ id: 'jakarta2', baru: 'Sepatu Biru 2 Pasang' })).kode, 200); assert.equal(await milik('jakarta2'), 1); assert.equal((await login('jakarta2', 'Sepatu Biru 2 Pasang')).kode, 200);
+  assert.equal((await set({ id: 'pusat', baru: 'Sepatu Biru 2 Pasang' })).kode, 404, 'tidak bisa dipakai untuk akun pusat');
 });

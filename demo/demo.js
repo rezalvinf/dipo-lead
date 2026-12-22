@@ -63,7 +63,7 @@ window.API = async (cara, alamat, b = {}) => {
   else if (rute === 'inbox/wa') p.wa_dibuka ||= Date.now();
   else if (rute === 'inbox/hubungi') p.dihubungi = b.sudah ? p.dihubungi || Date.now() : null;
   else if (rute === 'sales/nama') db.sales.find(s => s.id === b.id).nama = b.nama;
-  else if (rute === 'sales/sandi') h = { sandi: 'contoh-demo' };
+  else if (rute === 'sales/sandi') h = { sandi: b?.baru || 'contoh-demo' };
   else if (rute === 'setelan') Object.assign(db.setelan, b);
   siar(); return h;
 };

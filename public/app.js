@@ -292,10 +292,17 @@ function dialogHapus(c, p) {
 }
 
 // ---------- pusat: akun ----------
-function hAkun() { $('#isi-hal').innerHTML = `<main><div class="kepala"><div><h1>Akun sales</h1><p class="redup">Setiap sales masuk dengan akunnya sendiri dan hanya melihat prospek yang dikirim kepadanya.</p></div></div><div class="papan" id="akun"></div></main>`; }
+function hAkun() { $('#isi-hal').innerHTML = `<main><div class="kepala"><div><h1>Akun sales</h1><p class="redup">Setiap sales masuk dengan akunnya sendiri dan hanya melihat prospek yang dikirim kepadanya. Sales bisa mengganti kata sandinya sendiri lewat tombol Ganti kata sandi di bagian atas halamannya.</p></div></div><div class="papan" id="akun"></div></main>`; }
 function isiAkun() {
-  $('#akun').innerHTML = st.sales.map(s => { const d = st.prospek.filter(p => p.sales_id === s.id), b = d.filter(didiamkan).length; return `<div class="akun"><div><h2>${e(s.nama)}</h2><span class="ket">Nama akun: ${e(s.id)}</span>${s.sendiri === 0 ? '<div class="ket luar">Belum membuat kata sandi sendiri</div>' : ''}</div><span class="wil">${e(s.wilayah)}</span><span class="wil">${d.length} prospek${b ? `<br><b class="cap luar">${b} belum di-chat</b>` : d.length ? '<br><b class="cap oke">Semua sudah di-chat</b>' : ''}</span><div class="tombol"><button data-nama="${s.id}">Ganti nama</button><button data-sandi="${s.id}">Buat kata sandi baru</button></div></div>`; }).join('');
-  $('#akun').querySelectorAll('[data-sandi]').forEach(b => b.onclick = () => { const s = b.dataset.sandi, d = dialog(`<form><h2>Buat kata sandi baru untuk ${e(namaSales(s))}?</h2><p>Kata sandi lama langsung tidak berlaku, dan sales ini harus masuk ulang. Setelah masuk, sales diminta membuat kata sandinya sendiri.</p><div class="tombol"><button type="button" data-tutup>Batal</button><button class="utama">Buat kata sandi</button></div></form>`); $('form', d).onsubmit = coba(async ev => { ev.preventDefault(); const r = await kirim('/api/sales/sandi', { id: s }); d.close(); dialog(`<form method="dialog"><h2>Kata sandi ${e(namaSales(s))}</h2><p>Kirim ke sales yang bersangkutan. Kata sandi ini hanya ditampilkan sekali.</p><code>${e(r.sandi)}</code><div class="tombol"><button class="utama">Selesai</button></div></form>`); }); });
+  $('#akun').innerHTML = st.sales.map(s => { const d = st.prospek.filter(p => p.sales_id === s.id), b = d.filter(didiamkan).length; return `<div class="akun"><div><h2>${e(s.nama)}</h2><span class="ket">Nama akun: ${e(s.id)}</span>${s.sendiri === 0 ? '<div class="ket luar">Belum membuat kata sandi sendiri</div>' : ''}</div><span class="wil">${e(s.wilayah)}</span><span class="wil">${d.length} prospek${b ? `<br><b class="cap luar">${b} belum di-chat</b>` : d.length ? '<br><b class="cap oke">Semua sudah di-chat</b>' : ''}</span><div class="tombol"><button data-nama="${s.id}">Ganti nama</button><button data-sandi="${s.id}">Ganti kata sandi</button></div></div>`; }).join('');
+  $('#akun').querySelectorAll('[data-sandi]').forEach(b => b.onclick = () => {
+    const s = b.dataset.sandi, d = dialog(`<form><h2>Ganti kata sandi ${e(namaSales(s))}</h2><label>Kata sandi baru, minimal 12 karakter<input name="baru" id="s-baru" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="12" maxlength="200"></label><p class="ket">Isi sesuai kemauan sales, atau kosongkan supaya dibuatkan acak. Kata sandi lama langsung tidak berlaku, dan sales ini harus masuk ulang.</p><p class="salah" role="alert"></p><div class="tombol"><button type="button" data-tutup>Batal</button><button class="utama">Simpan</button></div></form>`);
+    $('form', d).onsubmit = coba(async ev => {
+      ev.preventDefault(); const t = $('.utama', d); t.disabled = true; let r;
+      try { r = await kirim('/api/sales/sandi', { id: s, baru: $('#s-baru', d).value }); } catch (x) { if (!saya) { d.close(); throw x; } $('.salah', d).textContent = x.message; t.disabled = false; return; }
+      d.close(); dialog(`<form method="dialog"><h2>Kata sandi ${e(namaSales(s))}</h2><p>Kirim ke sales yang bersangkutan. Kata sandi ini hanya ditampilkan sekali.</p><code>${e(r.sandi)}</code><div class="tombol"><button class="utama">Selesai</button></div></form>`);
+    });
+  });
   $('#akun').querySelectorAll('[data-nama]').forEach(b => b.onclick = () => { const s = b.dataset.nama, d = dialog(`<form><h2>Ganti nama</h2><label>Nama<input name="nama" id="g-nama" required maxlength="60" value="${e(namaSales(s))}"></label><div class="tombol"><button type="button" data-tutup>Batal</button><button class="utama">Simpan</button></div></form>`); $('form', d).onsubmit = coba(async ev => { ev.preventDefault(); await kirim('/api/sales/nama', { id: s, nama: ev.target.nama.value }); d.close(); segarkan(); }); });
 }
 
@@ -311,11 +318,10 @@ function hAtur() {
 function isiGemini() {
   const g = st.gemini || {}, el = $('#gemini'); if (!el) return;
   el.innerHTML = !g.ada ? '<p class="ket luar">API key Gemini belum diisi di server, jadi AI memakai pertanyaan baku.</p>'
-    : `<p class="ket ${g.oke === false ? 'luar' : ''}">${g.oke ? `Gemini berjalan. Terakhir dipakai ${waktu(g.waktu)}.` : g.oke === false ? `Gemini gagal ${waktu(g.waktu)}, jadi AI memakai pertanyaan baku. ${e(g.salah)}` : 'Gemini belum dipakai sejak server menyala.'}</p><button type="button" id="g-tes">Tes Gemini</button>`;
-  if ($('#g-tes')) $('#g-tes').onclick = coba(async () => { const b = $('#g-tes'); b.disabled = true; b.textContent = 'Mengetes Gemini'; try { st.gemini = await kirim('/api/gemini/tes'); } finally { isiGemini(); } kabar(st.gemini.oke ? 'Gemini berjalan' : 'Gemini belum berjalan'); });
+    : `<p class="ket ${g.oke === false ? 'luar' : ''}">${g.oke ? `Gemini nyala otomatis. Terakhir dipakai ${waktu(g.waktu)}.` : g.oke === false ? `Gemini gagal ${waktu(g.waktu)}, jadi AI memakai pertanyaan baku. ${e(g.salah)} Dicoba lagi otomatis.` : 'Gemini sedang dicek otomatis.'}</p>`;
 }
 function isiAtur() {
-  if (!$('#g-tes')?.disabled) isiGemini();
+  isiGemini();
   const w = st.wa, el = $('#wa'); el.className = '';
   el.innerHTML = w.status === 'simulasi' ? '<p>Mode simulasi. Chat yang tampil adalah contoh dan tidak ada pesan yang terkirim ke WhatsApp.</p>'
     : w.status === 'tersambung' ? `<p>Tersambung ke <b>${nomor(w.nomor)}</b>.</p><button id="w-putus">Putuskan nomor ini</button>`
