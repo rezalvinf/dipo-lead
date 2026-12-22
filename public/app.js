@@ -101,7 +101,7 @@ function dialogUbah(id) {
 
 // ---------- pusat: chat ----------
 function hChat() {
-  $('#isi-hal').innerHTML = `<div class="chat"><div class="kontak" id="kontak"></div><div class="utas"><header id="u-kepala"></header><div class="gelembung" id="gelembung"></div><form class="tulis" id="tulis"><textarea id="t-pesan" rows="1" placeholder="Tulis balasan" aria-label="Tulis balasan"></textarea><button class="utama">Kirim</button></form></div><aside class="data" id="data"></aside></div>`;
+  $('#isi-hal').innerHTML = `<div class="chat"><div class="kontak" id="kontak"></div><div class="utas"><header id="u-kepala"></header><div class="gelembung" id="gelembung"></div><form class="tulis" id="tulis"><textarea id="t-pesan" rows="1" placeholder="Tulis balasan" aria-label="Tulis balasan"></textarea><button class="utama">Kirim</button></form><p class="tulis ket" id="t-selesai" hidden>Chat sudah selesai. Terbuka lagi kalau prospek mengirim pesan baru.</p></div><aside class="data" id="data"></aside></div>`;
   $('#tulis').onsubmit = coba(async ev => { ev.preventDefault(); const t = $('#t-pesan'), teks = t.value.trim(); if (!teks || !jid) return; t.value = ''; try { await kirim('/api/chat/kirim', { jid, teks }); } catch (x) { t.value = teks; throw x; } await ambilPesan(); st = await api('GET', '/api/state'); bagian(); });
   $('#t-pesan').onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey && matchMedia('(min-width:721px)').matches) { ev.preventDefault(); $('#tulis').requestSubmit(); } };
   if (!jid && st.chat[0] && matchMedia('(min-width:721px)').matches) bukaChat(st.chat[0].jid);
@@ -110,15 +110,15 @@ function hChat() {
 const ambilPesan = async () => { const j = jid, p = await api('GET', '/api/pesan?jid=' + encodeURIComponent(j)); if (j === jid) pesan = p; };
 const bukaChat = coba(async j => { jid = j; $('.chat').classList.add('buka'); await ambilPesan(); if (st.chat.find(c => c.jid === j)?.belum_dibaca) { await kirim('/api/chat/baca', { jid }); st = await api('GET', '/api/state'); } bagian(); $('#gelembung').scrollTop = 1e9; });
 function isiChat() {
-  $('#kontak').innerHTML = st.chat.map(c => { const p = st.prospek.find(x => x.jid === c.jid); return `<button data-j="${e(c.jid)}" aria-current="${c.jid === jid}"><b>${e(p?.nama || c.nama_wa || nomor(c.nomor) || 'Tanpa nama')}</b><span class="ket">${waktu(c.terakhir)}</span><span class="ket">${e(c.cuplikan)}</span>${c.belum_dibaca ? `<span class="jumlah">${c.belum_dibaca}</span>` : ''}</button>`; }).join('') || '<div class="kosong"><b>Belum ada chat</b>Sambungkan nomor di Pengaturan.</div>';
+  $('#kontak').innerHTML = st.chat.map(c => { const p = st.prospek.find(x => x.jid === c.jid); return `<button data-j="${e(c.jid)}" aria-current="${c.jid === jid}"><b>${e(p?.nama || c.nama_wa || nomor(c.nomor) || 'Tanpa nama')}</b><span class="ket">${waktu(c.terakhir)}</span><span class="ket">${e(c.cuplikan)}</span>${c.belum_dibaca ? `<span class="jumlah">${c.belum_dibaca}</span>` : ''}${c.selesai ? '<span class="ket">Selesai</span>' : ''}</button>`; }).join('') || '<div class="kosong"><b>Belum ada chat</b>Sambungkan nomor di Pengaturan.</div>';
   $('#kontak').querySelectorAll('button').forEach(b => b.onclick = () => bukaChat(b.dataset.j));
   const c = st.chat.find(x => x.jid === jid), p = st.prospek.find(x => x.jid === jid);
-  $('#tulis').hidden = !c;
+  $('#tulis').hidden = !c || !!c.selesai; $('#t-selesai').hidden = !c?.selesai;
   if (!c) { $('#u-kepala').innerHTML = ''; $('#gelembung').innerHTML = '<div class="kosong"><b>Pilih chat</b></div>'; $('#data').innerHTML = ''; return; }
-  $('#u-kepala').innerHTML = `<button class="teks kembali">Kembali</button><div><h2>${e(p?.nama || c.nama_wa || nomor(c.nomor))}</h2><span class="ket">${nomor(c.nomor)}</span></div><button class="buka-data">Data</button><button id="ai-chat">${c.ai ? 'Ambil alih dari AI' : 'Serahkan ke AI'}</button>`;
+  $('#u-kepala').innerHTML = `<button class="teks kembali">Kembali</button><div><h2>${e(p?.nama || c.nama_wa || nomor(c.nomor))}</h2><span class="ket">${nomor(c.nomor)}</span></div><button class="buka-data">Data</button><button id="ai-chat"${c.selesai ? ' hidden' : ''}>${c.ai ? 'Ambil alih dari AI' : 'Serahkan ke AI'}</button>`;
   $('.kembali').onclick = () => { $('.chat').classList.remove('buka'); jid = null; isiChat(); };
   $('.buka-data').onclick = () => $('.chat').classList.add('lihat-data');
-  $('#ai-chat').onclick = coba(async () => { await kirim('/api/chat/ai', { jid, nyala: !c.ai }); kabar(c.ai ? 'AI berhenti membalas chat ini' : 'AI kembali membalas chat ini'); segarkan(); });
+  $('#ai-chat').onclick = coba(async () => { await kirim('/api/chat/ai', { jid, nyala: !c.ai }); kabar(c.ai ? 'AI berhenti di chat ini sampai 24 jam setelah balasan terakhir pusat' : 'AI kembali membalas chat ini'); segarkan(); });
   const g = $('#gelembung'), bawah = g.scrollHeight - g.scrollTop - g.clientHeight < 80;
   g.innerHTML = pesan.map(m => `<article class="${m.dari === 'prospek' ? '' : 'kita'}">${m.media ? /^image\//.test(m.mime) ? `<img src="/api/media/${e(m.media)}" alt="Foto dari chat">` : `<a href="/api/media/${e(m.media)}" target="_blank" rel="noopener">Buka berkas</a> ` : ''}${e(m.teks)}<small>${m.dari === 'ai' ? 'AI, ' : m.dari === 'pusat' ? 'Pusat, ' : ''}${waktu(m.waktu)}</small></article>`).join('');
   if (bawah) g.scrollTop = 1e9;

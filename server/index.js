@@ -6,7 +6,7 @@ import { pikir, pembuka } from './ai.js';
 import { wa, mulaiSambung, putuskan, kirim, idBaru, tandaiDibaca, pernahSambung } from './wa.js';
 
 const SIMULASI = process.env.SIMULASI === '1', HTTPS = process.env.HTTPS === '1', PORT = Number(process.env.PORT || 3000);
-const TUNDA = Number(process.env.TUNDA_AI ?? (SIMULASI ? 900 : 6000)), MAKS_AI = 15;
+const TUNDA = Number(process.env.TUNDA_AI ?? (SIMULASI ? 900 : 6000)), MAKS_AI = 15, SEHARI = 864e5;
 
 // ---------- pembaruan langsung ke browser ----------
 const pendengar = new Set();
@@ -30,22 +30,22 @@ async function proses(jid) {
     const c = D.satu('SELECT * FROM chat WHERE jid=?', jid), s = D.setelan();
     if (!c?.ai || s.ai_nyala !== '1') return;
     let p = D.pastikanProspek(jid);
-    const pesan = D.semua('SELECT dari,teks,waktu FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 30', jid).reverse();
+    const pesan = D.semua('SELECT dari,teks,waktu FROM pesan WHERE jid=? AND waktu>=? ORDER BY waktu DESC, rowid DESC LIMIT 30', jid, c.sejak || 0).reverse();
     const awal = pesan.at(-1)?.waktu;
     const h = await pikir({ prospek: p, pesan, unit: s.unit.split(',').map(x => x.trim()).filter(Boolean), info: s.info, harga: s.harga });
     const buka = pesan.some(m => m.dari !== 'prospek') ? '' : pembuka() + '\n\n';
     if (!D.satu('SELECT ai FROM chat WHERE jid=?', jid)?.ai) return; // pusat mengambil alih saat AI berpikir
     const sudahDitutup = !!p.ditutup;
-    // Setelah chat ditutup, AI hanya memperbarui catatan supaya sales melihat pertanyaan terakhir.
+    // Setelah data lengkap, yang diperbarui hanya catatan, supaya sales melihat pertanyaan terakhir.
     p = D.ubahProspek(p.id, sudahDitutup ? { catatan: h.catatan } : { nama: h.nama, domisili: h.domisili, kota_resmi: h.kota_resmi, unit: h.unit, nomor: h.nomor, catatan: h.catatan, sapaan: h.sapaan });
     D.operOtomatis(p.id); siar();
-    if (sudahDitutup) return;
     const adaBaru = D.satu("SELECT 1 x FROM pesan WHERE jid=? AND dari='prospek' AND waktu>? LIMIT 1", jid, awal ?? 0);
-    if (adaBaru && !p.lengkap) return jadwalkan(jid);
-    if (h.ke_admin) { if (h.balasan) await kirimPesan(jid, buka + h.balasan, 'ai', true); D.jalan('UPDATE chat SET ai=0 WHERE jid=?', jid); }
-    else if (p.lengkap) {
+    if (adaBaru && (sudahDitutup || !p.lengkap)) return jadwalkan(jid);
+    if (h.ke_admin) { if (h.balasan) await kirimPesan(jid, buka + h.balasan, 'ai', true); D.pegang(jid); }
+    else if (p.lengkap && !sudahDitutup) {
       D.jalan('UPDATE prospek SET ditutup=? WHERE id=?', Date.now(), p.id);
       await kirimPesan(jid, buka + (h.jawaban ? h.jawaban + '\n\n' : '') + s.penutup.replaceAll('{sapaan}', p.sapaan || 'Bapak/Ibu').replaceAll('{nama}', p.nama).replaceAll('{unit}', p.unit).replaceAll('{domisili}', p.domisili), 'ai', true);
+      D.selesaikan(jid, awal ?? 0);
     } else if (h.balasan && c.balasan_ai < MAKS_AI) { await kirimPesan(jid, buka + h.balasan, 'ai', true); D.jalan('UPDATE chat SET balasan_ai=balasan_ai+1 WHERE jid=?', jid); }
     siar();
   } finally { berjalan.delete(jid); }
@@ -53,15 +53,17 @@ async function proses(jid) {
 function pesanMasuk(m) {
   // Pesan sebelum nomor disambungkan, atau lebih tua dari 24 jam, hanya disimpan sebagai riwayat.
   m.lama ||= m.waktu < Number(D.nilai('wa_sejak') || 0) - 1000 || m.waktu < Date.now() - 864e5;
-  const baru = !D.satu('SELECT 1 x FROM chat WHERE jid=?', m.jid);
   if (m.sendiri && dariKita.has(m.id)) return;
-  // AI hanya menangani chat yang dimulai prospek setelah nomor tersambung.
-  D.pastikanChat(m.jid, { nomor: m.nomor, nama_wa: m.nama_wa, ai: baru && !m.lama && !m.sendiri ? 1 : 0 });
+  D.pastikanChat(m.jid, { nomor: m.nomor, nama_wa: m.nama_wa });
+  const c = D.satu('SELECT * FROM chat WHERE jid=?', m.jid);
   if (!D.simpanPesan({ ...m, dari: m.sendiri ? 'pusat' : 'prospek' })) return;
   if (m.lama) return;
-  if (m.sendiri) D.jalan('UPDATE chat SET ai=0 WHERE jid=?', m.jid); // dibalas dari HP
+  if (m.sendiri) D.pegang(m.jid); // dibalas dari HP
   else {
-    if (D.satu('SELECT ai FROM chat WHERE jid=?', m.jid).ai) {
+    // Chat yang selesai terbuka lagi. AI menjawab semua chat, termasuk yang punya riwayat, kecuali pusat menanganinya dalam 24 jam terakhir.
+    D.jalan('UPDATE chat SET selesai=NULL WHERE jid=?', m.jid);
+    if (c.ai || !(c.dipegang > Date.now() - SEHARI)) {
+      if (!c.ai || !(c.terakhir > Date.now() - SEHARI)) D.jalan('UPDATE chat SET ai=1, balasan_ai=0, dipegang=NULL, sejak=? WHERE jid=?', m.waktu, m.jid);
       const p = D.pastikanProspek(m.jid), k = /kode:\s*(meta|google)/i.exec(m.teks || '');
       if (k && !p.sumber) D.ubahProspek(p.id, { sumber: k[1].toLowerCase() === 'meta' ? 'Meta' : 'Google' });
       jadwalkan(m.jid);
@@ -73,7 +75,7 @@ const kait = { pesan: pesanMasuk, status: () => {
   if (wa.status === 'tersambung') {
     D.aturNilai('wa_aktif', '1'); if (!D.nilai('wa_sejak')) D.aturNilai('wa_sejak', String(Date.now()));
     // Lanjutkan chat yang belum sempat dijawab saat server mati.
-    for (const c of D.semua("SELECT c.jid FROM chat c LEFT JOIN prospek p ON p.jid=c.jid WHERE c.ai=1 AND p.ditutup IS NULL AND c.terakhir>? AND (SELECT dari FROM pesan WHERE jid=c.jid ORDER BY waktu DESC, rowid DESC LIMIT 1)='prospek'", Date.now() - 864e5)) jadwalkan(c.jid);
+    for (const c of D.semua("SELECT c.jid FROM chat c WHERE c.ai=1 AND c.selesai IS NULL AND c.terakhir>? AND (SELECT dari FROM pesan WHERE jid=c.jid ORDER BY waktu DESC, rowid DESC LIMIT 1)='prospek'", Date.now() - 864e5)) jadwalkan(c.jid);
   }
   siar();
 } };
@@ -84,6 +86,7 @@ const wajib = (x, pesan, kode = 400) => { if (!x) throw new Tolak(kode, pesan); 
 const prospek = id => wajib(D.satu('SELECT * FROM prospek WHERE id=?', Number(id) || 0), 'Prospek tidak ditemukan', 404);
 const sales = id => wajib(D.satu("SELECT id,nama FROM akun WHERE id=? AND peran='sales'", String(id)), 'Sales tidak ditemukan', 404);
 const chat = jid => wajib(D.satu('SELECT * FROM chat WHERE jid=?', String(jid)), 'Chat tidak ditemukan', 404);
+const SELESAI = 'Chat ini sudah selesai. Chat terbuka lagi kalau prospek mengirim pesan baru';
 const kartuSales = p => ({ id: p.id, nama: p.nama, domisili: p.domisili, unit: p.unit, nomor: p.nomor, catatan: p.catatan, sapaan: p.sapaan, dikirim: p.dikirim, dibuka: p.dibuka, wa_dibuka: p.wa_dibuka, dihubungi: p.dihubungi });
 
 const PUSAT = {
@@ -94,8 +97,8 @@ const PUSAT = {
     wa: SIMULASI ? { status: 'simulasi' } : wa, setelan: (({ wa_aktif, wa_sejak, ...s }) => s)(D.setelan()), gemini: !!process.env.GEMINI_API_KEY, simulasi: SIMULASI
   }),
   'GET /api/pesan': (_, q) => D.semua('SELECT id,dari,teks,media,mime,waktu FROM (SELECT rowid r,* FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 200) ORDER BY waktu, r', String(q.get('jid'))),
-  'POST /api/chat/kirim': async b => { const c = chat(b.jid), t = String(b.teks || '').trim(); wajib(t && t.length <= 4000, 'Pesan kosong atau terlalu panjang'); D.jalan('UPDATE chat SET ai=0 WHERE jid=?', c.jid); await kirimPesan(c.jid, t, 'pusat').catch(e => { throw new Tolak(409, e.message); }); },
-  'POST /api/chat/ai': b => { const c = chat(b.jid); D.jalan('UPDATE chat SET ai=?, balasan_ai=0 WHERE jid=?', b.nyala ? 1 : 0, c.jid); if (b.nyala) { D.pastikanProspek(c.jid); if (D.satu('SELECT dari FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 1', c.jid)?.dari === 'prospek') jadwalkan(c.jid); } },
+  'POST /api/chat/kirim': async b => { const c = chat(b.jid), t = String(b.teks || '').trim(); wajib(t && t.length <= 4000, 'Pesan kosong atau terlalu panjang'); wajib(!c.selesai, SELESAI, 409); D.pegang(c.jid); await kirimPesan(c.jid, t, 'pusat').catch(e => { throw new Tolak(409, e.message); }); },
+  'POST /api/chat/ai': b => { const c = chat(b.jid); wajib(!c.selesai, SELESAI, 409); if (!b.nyala) D.pegang(c.jid); else { D.jalan('UPDATE chat SET ai=1, balasan_ai=0, dipegang=NULL WHERE jid=?', c.jid); D.pastikanProspek(c.jid); if (D.satu('SELECT dari FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 1', c.jid)?.dari === 'prospek') jadwalkan(c.jid); } },
   'POST /api/chat/baca': b => { const c = chat(b.jid); if (c.belum_dibaca) { tandaiDibaca(c.jid, D.semua("SELECT id FROM pesan WHERE jid=? AND dari='prospek' ORDER BY waktu DESC LIMIT ?", c.jid, c.belum_dibaca).map(x => x.id)); D.jalan('UPDATE chat SET belum_dibaca=0 WHERE jid=?', c.jid); } },
   'POST /api/prospek/buat': b => { const c = chat(b.jid); return { id: D.pastikanProspek(c.jid).id }; },
   'POST /api/prospek/ubah': b => { const p = prospek(b.id), d = {}; for (const k of ['nama', 'domisili', 'unit', 'nomor', 'catatan']) if (typeof b[k] === 'string') d[k] = b[k]; if (d.domisili !== undefined && d.domisili.trim() !== (p.domisili || '')) d.kota_resmi = ''; D.ubahProspek(p.id, d); const s = D.operOtomatis(p.id); return { sales: s && sales(s).nama }; },

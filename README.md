@@ -71,9 +71,10 @@ Sales menekan "Tandai sudah di-chat" setelah menghubungi prospek. Pusat melihat 
 
 ## Aturan AI
 
-- AI hanya menjawab chat pribadi yang baru masuk setelah nomor disambungkan. Grup dan chat lama tidak dijawab.
-- AI berhenti di satu chat begitu pusat membalas, dari website maupun dari HP.
-- Setelah pesan penutup, AI tidak membalas lagi, tetapi pertanyaan baru tetap masuk ke catatan sales.
+- AI menjawab semua chat pribadi yang masuk setelah nomor disambungkan, termasuk dari nomor yang sudah punya riwayat chat. Grup tidak dijawab.
+- AI berhenti di satu chat begitu pusat membalas, dari website maupun dari HP. AI aktif lagi kalau prospek chat setelah 24 jam tanpa balasan pusat.
+- Setelah data lengkap, AI mengirim penutup dan chat ditandai selesai. Chat yang selesai tidak bisa dibalas dari website sampai prospek mengirim pesan baru.
+- Kalau prospek chat lagi, AI menjawab tanpa meminta data ulang, dan pertanyaannya masuk ke catatan sales.
 
 ## Catatan
 
