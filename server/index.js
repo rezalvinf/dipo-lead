@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import * as D from './db.js';
-import { pikir, pembuka } from './ai.js';
+import { pikir, pembuka, gemini, tesGemini } from './ai.js';
 import * as N from './notif.js';
 import { wa, mulaiSambung, putuskan, kirim, idBaru, tandaiDibaca, pernahSambung } from './wa.js';
 
@@ -113,13 +113,14 @@ const PUSAT = {
     prospek: D.daftarProspek(),
     chat: D.semua('SELECT * FROM chat WHERE terakhir IS NOT NULL ORDER BY terakhir DESC LIMIT 300'),
     sales: D.semua("SELECT id,nama,wilayah FROM akun WHERE peran='sales' ORDER BY rowid"),
-    wa: SIMULASI ? { status: 'simulasi' } : wa, setelan: (({ wa_aktif, wa_sejak, ...s }) => s)(D.setelan()), gemini: !!process.env.GEMINI_API_KEY, simulasi: SIMULASI
+    wa: SIMULASI ? { status: 'simulasi' } : wa, setelan: (({ wa_aktif, wa_sejak, ...s }) => s)(D.setelan()), gemini, simulasi: SIMULASI
   }),
   'GET /api/pesan': (_, q) => D.semua('SELECT id,dari,teks,media,mime,waktu FROM (SELECT rowid r,* FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 200) ORDER BY waktu, r', String(q.get('jid'))),
   'POST /api/chat/kirim': async b => { const c = chat(b.jid), t = String(b.teks || '').trim(); wajib(t && t.length <= 4000, 'Pesan kosong atau terlalu panjang'); wajib(!c.selesai, SELESAI, 409); D.pegang(c.jid); await kirimPesan(c.jid, t, 'pusat').catch(e => { throw new Tolak(409, e.message); }); },
   'POST /api/chat/ai': b => { const c = chat(b.jid); wajib(!c.selesai, SELESAI, 409); if (!b.nyala) D.pegang(c.jid); else { D.jalan('UPDATE chat SET ai=1, balasan_ai=0, dipegang=NULL WHERE jid=?', c.jid); D.pastikanProspek(c.jid); if (D.satu('SELECT dari FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 1', c.jid)?.dari === 'prospek') jadwalkan(c.jid); } },
   'POST /api/chat/baca': b => { const c = chat(b.jid); if (c.belum_dibaca) { tandaiDibaca(c.jid, D.semua("SELECT id FROM pesan WHERE jid=? AND dari='prospek' ORDER BY waktu DESC LIMIT ?", c.jid, c.belum_dibaca).map(x => x.id)); D.jalan('UPDATE chat SET belum_dibaca=0 WHERE jid=?', c.jid); } },
   'POST /api/prospek/buat': b => { const c = chat(b.jid); return { id: D.pastikanProspek(c.jid).id }; },
+  'POST /api/gemini/tes': () => tesGemini(),
   'POST /api/prospek/ubah': b => { const p = prospek(b.id), d = {}; for (const k of ['nama', 'domisili', 'unit', 'nomor', 'catatan']) if (typeof b[k] === 'string') d[k] = b[k]; if (d.domisili !== undefined && d.domisili.trim() !== (p.domisili || '')) d.kota_resmi = ''; D.ubahProspek(p.id, d); const s = D.operOtomatis(p.id); if (s) kabariSales(p.id); return { sales: s && sales(s).nama }; },
   'POST /api/prospek/oper': b => { const p = prospek(b.id), s = sales(b.sales); D.jalan('UPDATE prospek SET tahan=1 WHERE id=?', p.id); D.oper(p.id, s.id, 'manual'); if (p.sales_id !== s.id) kabariSales(p.id); return { sales: s.nama }; },
   'POST /api/prospek/tarik': b => { const p = prospek(b.id); D.jalan('UPDATE prospek SET sales_id=NULL, cara=NULL, dikirim=NULL, dibuka=NULL, wa_dibuka=NULL, dihubungi=NULL, tahan=1, lengkap=COALESCE(lengkap,?) WHERE id=?', Date.now(), p.id); },

@@ -49,7 +49,7 @@ window.LANGSUNG = f => { pendengar.add(f); return () => pendengar.delete(f); };
 window.API = async (cara, alamat, b = {}) => {
   const u = new URL(alamat, 'http://x'), rute = u.pathname.replace('/api/', '');
   if (rute === 'state' && akun !== 'pusat') return salin({ prospek: db.prospek.filter(p => p.sales_id === akun).sort((a, c) => c.dikirim - a.dikirim) });
-  if (rute === 'state') return salin({ prospek: [...db.prospek].sort((a, c) => (c.dikirim || c.lengkap || c.dibuat) - (a.dikirim || a.lengkap || a.dibuat)).map(p => ({ ...p, status: p.sales_id ? 'dioper' : p.lengkap ? 'pusat' : 'proses', wilayah: p.domisili ? cekWilayah(p.domisili) : null })), chat: [...db.chat].sort((a, c) => c.terakhir - a.terakhir), sales: db.sales, wa: { status: 'simulasi' }, setelan: db.setelan, gemini: true, simulasi: true });
+  if (rute === 'state') return salin({ prospek: [...db.prospek].sort((a, c) => (c.dikirim || c.lengkap || c.dibuat) - (a.dikirim || a.lengkap || a.dibuat)).map(p => ({ ...p, status: p.sales_id ? 'dioper' : p.lengkap ? 'pusat' : 'proses', wilayah: p.domisili ? cekWilayah(p.domisili) : null })), chat: [...db.chat].sort((a, c) => c.terakhir - a.terakhir), sales: db.sales, wa: { status: 'simulasi' }, setelan: db.setelan, gemini: { ada: true, oke: true, waktu: Date.now() }, simulasi: true });
   if (rute === 'pesan') return salin(db.pesan[u.searchParams.get('jid')] || []);
   const p = b.id && prospek(b.id), c = b.jid && chat(b.jid); let h = { ok: true };
   if (rute === 'chat/kirim') { c.ai = 0; tulis(b.jid, 'pusat', b.teks); }

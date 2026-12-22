@@ -2,12 +2,14 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createECDH } from 'node:crypto';
-import { pikirGemini, pembuka } from '../server/ai.js';
+import { pikir, pikirGemini, pembuka, gemini } from '../server/ai.js';
+import { cekWilayah, pasangDaerah } from '../public/area.js';
 import { dariIklanMeta, namaKontak } from '../server/sumber.js';
 
+const baca = f => JSON.parse(readFileSync(new URL('../' + f, import.meta.url), 'utf8')); pasangDaerah(baca('public/daerah.json'), baca('server/desa.json'));
 const DIR = mkdtempSync(tmpdir() + '/dipo-'), PORT = 3977, U = `http://localhost:${PORT}`;
 let srv, log = '', pusat;
 const tidur = ms => new Promise(r => setTimeout(r, ms));
@@ -55,7 +57,7 @@ test('pertanyaan tanpa tanda tanya tidak dikira domisili atau nama', async () =>
   const p = await ngobrol('081200000010', 'l300', 'DP 50 juta berapa angsurannya', 'Sidoarjo', 'harga cash berapa ya', 'Joko');
   assert.deepEqual([p.domisili, p.nama, p.sales_id], ['Sidoarjo', 'Joko', 'surabaya']); assert.match(p.catatan, /DP 50 juta.*harga cash/);
 });
-test('daerah tidak jelas tidak ditebak', async () => assert.equal((await ngobrol('081200000007', 'l300', 'Waru', 'Dedi')).status, 'pusat'));
+test('daerah tidak jelas tidak ditebak', async () => assert.equal((await ngobrol('081200000007', 'l300', 'Waru', 'Waru aja', 'Dedi')).status, 'pusat'));
 const isiChat = async p => (await req(pusat, 'GET', '/api/pesan?jid=' + encodeURIComponent(p.jid))).isi;
 const kotak = async p => (await req(pusat, 'GET', '/api/state')).isi.chat.find(c => c.jid === p.jid);
 test('data lengkap membuat chat selesai, lalu terbuka lagi dan dijawab saat prospek chat', async () => {
@@ -124,7 +126,7 @@ test('jawaban Gemini dibaca dan data lama tidak hilang', async () => {
   let badan;
   const ambil = async (_, o) => { badan = JSON.parse(o.body); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ nama: '', domisili: 'Waru', kota_resmi: 'Kab. Sidoarjo', unit: 'L300', nomor: 'abc', catatan: 'DP 50 juta', sapaan: 'Bapak', ke_admin: false, balasan: 'Baik' }) }] } }] })); };
   const o = await pikirGemini({ prospek: { nama: 'Adi', nomor: '0812' }, pesan: [{ dari: 'prospek', teks: 'waru' }], unit: ['L300'], info: '-' }, { kunci: 'x', ambil });
-  assert.equal(o.nama, 'Adi'); assert.equal(o.nomor, '0812'); assert.equal(o.kota_resmi, 'Kab. Sidoarjo'); assert.ok(badan.generationConfig.responseFormat.text.schema);
+  assert.equal(o.nama, 'Adi'); assert.equal(o.nomor, '0812'); assert.equal(o.kota_resmi, 'Kab. Sidoarjo'); assert.equal(badan.generationConfig.responseMimeType, 'application/json'); assert.ok(badan.generationConfig.responseJsonSchema.properties.domisili);
 });
 test('pembuka mengikuti jam WIB', () => {
   for (const [utc, waktu] of [['21:00', 'pagi'], ['03:59', 'pagi'], ['04:00', 'siang'], ['08:00', 'sore'], ['11:00', 'malam'], ['20:59', 'malam']])
@@ -193,4 +195,31 @@ test('notifikasi dikirim ke semua perangkat, dicoba lagi, dan perangkat mati dih
     console.log(JSON.stringify([n, D.semua('SELECT endpoint e FROM perangkat ORDER BY 1').map(x => x.e.at(-1))]));`;
   const h = execFileSync('node', ['--input-type=module', '-e', kode], { env: { ...process.env, DATA_DIR: d }, stdio: ['ignore', 'pipe', 'pipe'] }).toString(); rmSync(d, { recursive: true, force: true });
   assert.deepEqual(JSON.parse(h.trim().split('\n').at(-1)), [{ a: 1, b: 1, c: 3 }, ['a', 'c']]);
+});
+test('domisili dikenali dari desa sampai provinsi', () => {
+  const sales = t => cekWilayah(t).sales.join(), tanya = t => !!cekWilayah(t).belumPasti;
+  for (const [t, s] of Object.entries({ 'Tarai Bangun': 'pekanbaru', 'Kampar Riau': 'pekanbaru', 'Kec. Tampan': 'pekanbaru', 'provinsi Riau': 'pekanbaru', Sumut: 'medan', 'Tanjung Morawa': 'medan', jatim: 'surabaya', 'desa Kedungrejo, Waru': 'surabaya', 'DKI Jakarta': 'jakarta1,jakarta2', 'Bogor Jawa Barat': 'jakarta1,jakarta2', 'Dumai, Riau': '', 'Kepulauan Riau': '', Banten: '', Sukamaju: '', Bali: '', Solo: '' })) assert.equal(sales(t), s, t);
+  for (const t of ['Riau', 'jatim', 'Banten', 'Waru', 'Sukamaju', 'entah']) assert.ok(tanya(t), t);
+  for (const t of ['Kampar', 'Dumai', 'Bali', 'DKI Jakarta', 'Bandung', 'Aceh']) assert.ok(!tanya(t), t);
+  assert.equal(cekWilayah('Waru', 'Kab. Sidoarjo').sales[0], 'surabaya'); assert.ok(cekWilayah('Waru', 'Kota Medan').belumPasti, 'kota di luar kemungkinan tidak dipercaya');
+});
+test('kota ditanyakan satu kali kalau domisili belum jelas', async () => {
+  const tanya = async p => (await isiChat(p)).filter(m => m.dari === 'ai' && /-nya di kota atau kabupaten mana ya/.test(m.teks)).length;
+  let p = await ngobrol('081200000061', 'pajero sport', 'Riau'); assert.equal(p.domisili, null); assert.equal(await tanya(p), 1);
+  p = await ngobrol('081200000061', 'kampar'); assert.equal(p.domisili, 'Kampar'); p = await ngobrol('081200000061', 'Contoh A'); assert.equal(p.sales_id, 'pekanbaru');
+  p = await ngobrol('081200000062', 'pajero sport', 'Riau', 'riau aja', 'Contoh B'); assert.deepEqual([p.domisili, p.sales_id, await tanya(p)], ['Riau', 'pekanbaru', 1]);
+  p = await ngobrol('081200000063', 'l300', 'Sukamaju', 'deli serdang', 'Contoh C'); assert.equal(p.sales_id, 'medan');
+  p = await ngobrol('081200000064', 'l300', 'Tarai Bangun', 'Contoh D'); assert.deepEqual([p.sales_id, await tanya(p)], ['pekanbaru', 0]);
+});
+test('Gemini: format cadangan dicoba, kota ditanyakan, dan kegagalan tercatat', async () => {
+  const jawab = o => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ nama: '', domisili: 'Riau', kota_resmi: '', unit: 'L300', nomor: '', catatan: '', sapaan: 'Bapak', ke_admin: false, jawaban: '', balasan: 'Siapa namanya?', ...o }) }] } }] }));
+  const ctx = { prospek: { nomor: '0812' }, pesan: [{ dari: 'prospek', teks: 'riau' }], unit: ['L300'], info: '-' }, kirim = [];
+  const o = await pikirGemini(ctx, { kunci: 'x', ambil: async (_, r) => { kirim.push(JSON.parse(r.body).generationConfig); return kirim.length === 1 ? new Response('{"error":{"message":"Unknown name"}}', { status: 400 }) : jawab(); } });
+  assert.ok(kirim[0].responseJsonSchema); assert.equal(kirim[1].responseFormat.text.mimeType, 'APPLICATION_JSON'); assert.equal(o.domisili, null); assert.match(o.balasan, /Riau-nya di kota atau kabupaten mana ya/);
+  const lagi = await pikirGemini({ ...ctx, pesan: [...ctx.pesan, { dari: 'ai', teks: o.balasan }, { dari: 'prospek', teks: 'riau aja' }] }, { kunci: 'x', ambil: async () => jawab() }); assert.equal(lagi.domisili, 'Riau'); assert.equal(lagi.balasan, 'Siapa namanya?');
+  gemini.ada = true; let n = 0;
+  const salah = console.error; console.error = () => {};
+  try { const c = await pikir(ctx, { kunci: 'x', jeda: 1, ambil: async () => { n++; return new Response('quota', { status: 429 }); } }); assert.equal(n, 2); assert.ok(c.balasan); assert.equal(gemini.oke, false); assert.match(gemini.salah, /Kuota/);
+    await pikir(ctx, { kunci: 'x', ambil: async () => new Response('API key not valid', { status: 400 }) }); assert.match(gemini.salah, /Kunci API ditolak/); await pikir(ctx, { kunci: 'x', ambil: async () => jawab() }); assert.equal(gemini.oke, true); } finally { console.error = salah; gemini.ada = false; }
+  assert.equal((await req(pusat, 'POST', '/api/gemini/tes')).isi.ada, false); assert.equal((await req(await masuk('jakarta2'), 'POST', '/api/gemini/tes')).kode, 404);
 });

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { SALES_AWAL, cekWilayah, pasangDaerah, pilihSales } from '../public/area.js';
 
-pasangDaerah(JSON.parse(readFileSync(new URL('../public/daerah.json', import.meta.url), 'utf8')));
+pasangDaerah(JSON.parse(readFileSync(new URL('../public/daerah.json', import.meta.url), 'utf8')), JSON.parse(readFileSync(new URL('./desa.json', import.meta.url), 'utf8')));
 
 export const DATA = process.env.DATA_DIR || 'data';
 mkdirSync(DATA + '/media', { recursive: true });
