@@ -33,13 +33,15 @@ COMMIT;`);
 
 // diganti: terakhir kali kata sandi diganti. Kosong berarti masih kata sandi awal.
 if (!db.prepare('PRAGMA table_info(akun)').all().some(k => k.name === 'diganti')) db.exec('ALTER TABLE akun ADD COLUMN diganti INTEGER');
+// sendiri: 1 kalau kata sandinya dibuat pemilik akun, bukan sandi awal atau buatan pusat.
+if (!db.prepare('PRAGMA table_info(akun)').all().some(k => k.name === 'sendiri')) db.exec('ALTER TABLE akun ADD COLUMN sendiri INTEGER NOT NULL DEFAULT 0');
 
 export const semua = (sql, ...p) => db.prepare(sql).all(...p);
 export const satu = (sql, ...p) => db.prepare(sql).get(...p);
 export const jalan = (sql, ...p) => db.prepare(sql).run(...p);
 
 // ---------- akun ----------
-export const gantiSandi = (id, sandi) => { jalan('UPDATE akun SET sandi=?, diganti=? WHERE id=?', hash(sandi), Date.now(), id); jalan('DELETE FROM sesi WHERE akun_id=?', id); jalan('DELETE FROM perangkat WHERE akun_id=?', id); };
+export const gantiSandi = (id, sandi, sendiri) => { jalan('UPDATE akun SET sandi=?, diganti=?, sendiri=? WHERE id=?', hash(sandi), Date.now(), sendiri ? 1 : 0, id); jalan('DELETE FROM sesi WHERE akun_id=?', id); jalan('DELETE FROM perangkat WHERE akun_id=?', id); };
 const sidik = t => createHash('sha256').update(t).digest('hex');
 export function buatSesi(id) { const t = randomBytes(32).toString('hex'); jalan('DELETE FROM sesi WHERE habis<?', Date.now()); jalan('INSERT INTO sesi VALUES(?,?,?)', sidik(t), id, Date.now() + 14 * 864e5); return t; }
 export const bacaSesi = t => t ? satu('SELECT a.id,a.peran,a.nama,a.wilayah FROM sesi s JOIN akun a ON a.id=s.akun_id WHERE s.token=? AND s.habis>?', sidik(t), Date.now()) : undefined;

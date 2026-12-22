@@ -14,6 +14,7 @@ Pemilik bukan programmer: jawab singkat dengan bahasa Indonesia sederhana.
 - Domisili boleh desa sampai provinsi. Kalau kotanya belum jelas, AI menanyakannya satu kali. Kalau tetap cuma provinsi: Riau ke Pekanbaru, Sumatera Utara ke Medan, Jawa Timur ke Surabaya, DKI ke Jakarta.
 - Pusat bisa menghapus chat beserta data prospeknya. Kalau nomor itu chat lagi, AI mulai dari awal.
 - Pusat melihat semua prospek dan chat, membalas dari website, serta bisa mengoper manual atau menarik prospek. Yang pernah diatur manual tidak dioper otomatis lagi.
+- Sales membuat kata sandinya sendiri. Pusat hanya membuatkan yang baru kalau sales lupa.
 - 5 akun sales hanya melihat prospek miliknya, dengan tombol "Chat di WhatsApp" dan "Tandai sudah di-chat". Pusat melihat mana yang belum di-chat dan sudah berapa lama.
 - Notifikasi HP: pusat dikabari setiap chat masuk, sales dikabari setiap prospek baru di inbox-nya. Berlaku di semua perangkat yang menyalakannya.
 - Tab Per agent: pusat melihat prospek tiap sales dan pusat, dengan saringan sumber, status, dan waktu.

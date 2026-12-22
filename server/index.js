@@ -113,7 +113,7 @@ const PUSAT = {
   'GET /api/state': () => ({
     prospek: D.daftarProspek(),
     chat: D.semua('SELECT * FROM chat WHERE terakhir IS NOT NULL ORDER BY terakhir DESC LIMIT 300'),
-    sandi_awal: !D.satu("SELECT diganti FROM akun WHERE id='pusat'").diganti, sales: D.semua("SELECT id,nama,wilayah,diganti FROM akun WHERE peran='sales' ORDER BY rowid"),
+    sandi_awal: !D.satu("SELECT diganti FROM akun WHERE id='pusat'").diganti, sales: D.semua("SELECT id,nama,wilayah,sendiri FROM akun WHERE peran='sales' ORDER BY rowid"),
     wa: SIMULASI ? { status: 'simulasi' } : wa, setelan: (({ wa_aktif, wa_sejak, ...s }) => s)(D.setelan()), gemini, simulasi: SIMULASI
   }),
   'GET /api/pesan': (_, q) => D.semua('SELECT id,dari,teks,media,mime,waktu FROM (SELECT rowid r,* FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 200) ORDER BY waktu, r', String(q.get('jid'))),
@@ -136,7 +136,7 @@ if (SIMULASI) PUSAT['POST /api/simulasi/masuk'] = b => pesanMasuk({ id: randomUU
 
 const punyaku = (a, id) => wajib(D.satu('SELECT * FROM prospek WHERE id=? AND sales_id=?', Number(id) || 0, a.id), 'Prospek tidak ditemukan', 404);
 const SALES = {
-  'GET /api/state': (_, __, a) => ({ prospek: D.semua('SELECT * FROM prospek WHERE sales_id=? ORDER BY dikirim DESC LIMIT 1000', a.id).map(kartuSales) }),
+  'GET /api/state': (_, __, a) => ({ sandi_sendiri: !!D.satu('SELECT sendiri FROM akun WHERE id=?', a.id).sendiri, prospek: D.semua('SELECT * FROM prospek WHERE sales_id=? ORDER BY dikirim DESC LIMIT 1000', a.id).map(kartuSales) }),
   'POST /api/inbox/buka': (b, _, a) => { const p = punyaku(a, b.id); D.jalan('UPDATE prospek SET dibuka=COALESCE(dibuka,?) WHERE id=?', Date.now(), p.id); },
   'POST /api/inbox/wa': (b, _, a) => { const p = punyaku(a, b.id); D.jalan('UPDATE prospek SET wa_dibuka=COALESCE(wa_dibuka,?) WHERE id=?', Date.now(), p.id); },
   'POST /api/inbox/hubungi': (b, _, a) => { const p = punyaku(a, b.id); D.jalan('UPDATE prospek SET dihubungi=? WHERE id=?', b.sudah ? p.dihubungi || Date.now() : null, p.id); }
@@ -187,7 +187,7 @@ const server = http.createServer(async (req, res) => {
     if (rute === 'POST /api/sandi') {
       const b = await isiBadan(req), baru = String(b.baru || ''), kunci = ['s:' + akun.id]; wajib(jaga.coba(kunci), PENUH, 429);
       wajib(await M.cocok(String(b.lama || '').slice(0, 200), D.satu('SELECT sandi FROM akun WHERE id=?', akun.id).sandi), 'Kata sandi lama salah', 403); jaga.berhasil(kunci);
-      const lemah = M.sandiLemah(baru, akun.id); wajib(!lemah, lemah); wajib(baru !== b.lama, 'Kata sandi baru harus berbeda dari yang lama'); D.gantiSandi(akun.id, baru);
+      const lemah = M.sandiLemah(baru, akun.id); wajib(!lemah, lemah); wajib(baru !== b.lama, 'Kata sandi baru harus berbeda dari yang lama'); D.gantiSandi(akun.id, baru, true);
       res.setHeader('Set-Cookie', [kue('sesi', D.buatSesi(akun.id), 14 * 86400), kue('kenal', perangkat.buat(D.satu('SELECT id,diganti FROM akun WHERE id=?', akun.id)), 180 * 86400)]); return json(200);
     }
     if (rute === 'GET /api/notif') return json(200, { kunci: N.kunciPublik });

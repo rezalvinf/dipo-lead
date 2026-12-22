@@ -166,3 +166,5 @@ code{font:600 20px/1.4 ui-monospace,monospace;background:var(--panel);padding:12
 }
 .notif{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;justify-content:space-between;padding:12px 16px;margin-bottom:22px;background:var(--bg);border:1px solid var(--garis);border-left:3px solid var(--merah);border-radius:8px}.notif p{flex:1 1 220px}.notif button{flex:none}.surat .notif{margin:0 16px 16px}.surat .notif button{display:block;width:auto;border:1px solid var(--garis-kuat);border-radius:8px;padding:0 16px;font-weight:600}.notif.polos{display:grid;justify-items:start;padding:0;margin:0;border:0;background:none}
 #gemini{display:grid;gap:10px;justify-items:start}#gemini:empty{display:none}
+.centang{display:flex;align-items:center;gap:10px;font-weight:400}.centang input{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--merah)}
+@media(max-width:700px){#sandiku b{display:none}#sandiku{padding:0 10px}}
