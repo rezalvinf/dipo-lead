@@ -20,7 +20,7 @@ Pemilik bukan programmer: jawab singkat dengan bahasa Indonesia sederhana.
 - Tidak ada blast.
 
 ## Struktur
-- `server/`: `index.js` (web dan API), `db.js` (SQLite), `ai.js` (Gemini), `wa.js` (Baileys), `sumber.js` (tanda iklan Meta), `notif.js` (notifikasi HP), `desa.json` (besar, jangan dibuka)
+- `server/`: `index.js` (web dan API), `db.js` (SQLite), `ai.js` (Gemini), `wa.js` (Baileys), `sumber.js` (tanda iklan Meta), `notif.js` (notifikasi HP), `masuk.js` (pengaman login), `desa.json` (besar, jangan dibuka)
 - `public/`: tampilan website, `area.js` (aturan wilayah), `daerah.json` (besar, jangan dibuka), `manifest.webmanifest` dan `ikon-*.png` (bisa dipasang sebagai aplikasi)
 - `demo/`: versi demo; `test/`: uji otomatis
 - `data/`: database, media, dan kunci WhatsApp; tidak masuk git

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
+import { hash, sandiAcak } from './masuk.js';
 import { SALES_AWAL, cekWilayah, pasangDaerah, pilihSales } from '../public/area.js';
 
 pasangDaerah(JSON.parse(readFileSync(new URL('../public/daerah.json', import.meta.url), 'utf8')), JSON.parse(readFileSync(new URL('./desa.json', import.meta.url), 'utf8')));
@@ -17,6 +18,7 @@ CREATE TABLE IF NOT EXISTS pesan(id TEXT, jid TEXT NOT NULL, dari TEXT NOT NULL,
 CREATE INDEX IF NOT EXISTS pesan_waktu ON pesan(jid, waktu);
 CREATE TABLE IF NOT EXISTS prospek(id INTEGER PRIMARY KEY AUTOINCREMENT, jid TEXT UNIQUE, nama TEXT, domisili TEXT, kota_resmi TEXT, unit TEXT, nomor TEXT, catatan TEXT, sapaan TEXT, sumber TEXT,
   dibuat INTEGER NOT NULL, lengkap INTEGER, ditutup INTEGER, sales_id TEXT REFERENCES akun(id), cara TEXT, tahan INTEGER DEFAULT 0, dikirim INTEGER, dibuka INTEGER, wa_dibuka INTEGER, dihubungi INTEGER);
+CREATE TABLE IF NOT EXISTS gagal(kunci TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS setelan(kunci TEXT PRIMARY KEY, nilai TEXT);
 CREATE TABLE IF NOT EXISTS perangkat(endpoint TEXT PRIMARY KEY, akun_id TEXT NOT NULL REFERENCES akun(id), p256dh TEXT NOT NULL, auth TEXT NOT NULL);
 `);
@@ -29,25 +31,25 @@ UPDATE chat SET selesai=(SELECT ditutup FROM prospek p WHERE p.jid=chat.jid);
 UPDATE chat SET dipegang=(SELECT MAX(waktu) FROM pesan m WHERE m.jid=chat.jid AND m.dari='pusat' AND m.waktu>=CAST(COALESCE((SELECT nilai FROM setelan WHERE kunci='wa_sejak'),'0') AS INTEGER)) WHERE ai=0;
 COMMIT;`);
 
+// diganti: terakhir kali kata sandi diganti. Kosong berarti masih kata sandi awal.
+if (!db.prepare('PRAGMA table_info(akun)').all().some(k => k.name === 'diganti')) db.exec('ALTER TABLE akun ADD COLUMN diganti INTEGER');
+
 export const semua = (sql, ...p) => db.prepare(sql).all(...p);
 export const satu = (sql, ...p) => db.prepare(sql).get(...p);
 export const jalan = (sql, ...p) => db.prepare(sql).run(...p);
 
 // ---------- akun ----------
-const hash = sandi => { const g = randomBytes(16); return g.toString('hex') + ':' + scryptSync(sandi, g, 32).toString('hex'); };
-export const cocok = (sandi, simpan) => { const [g, h] = simpan.split(':'); return timingSafeEqual(Buffer.from(h, 'hex'), scryptSync(sandi, Buffer.from(g, 'hex'), 32)); };
-export const sandiAcak = () => Array.from(randomBytes(10), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-export const gantiSandi = (id, sandi) => { jalan('UPDATE akun SET sandi=? WHERE id=?', hash(sandi), id); jalan('DELETE FROM sesi WHERE akun_id=?', id); jalan('DELETE FROM perangkat WHERE akun_id=?', id); };
+export const gantiSandi = (id, sandi) => { jalan('UPDATE akun SET sandi=?, diganti=? WHERE id=?', hash(sandi), Date.now(), id); jalan('DELETE FROM sesi WHERE akun_id=?', id); jalan('DELETE FROM perangkat WHERE akun_id=?', id); };
 const sidik = t => createHash('sha256').update(t).digest('hex');
-export function buatSesi(id) { const t = randomBytes(32).toString('hex'); jalan('INSERT INTO sesi VALUES(?,?,?)', sidik(t), id, Date.now() + 14 * 864e5); return t; }
+export function buatSesi(id) { const t = randomBytes(32).toString('hex'); jalan('DELETE FROM sesi WHERE habis<?', Date.now()); jalan('INSERT INTO sesi VALUES(?,?,?)', sidik(t), id, Date.now() + 14 * 864e5); return t; }
 export const bacaSesi = t => t ? satu('SELECT a.id,a.peran,a.nama,a.wilayah FROM sesi s JOIN akun a ON a.id=s.akun_id WHERE s.token=? AND s.habis>?', sidik(t), Date.now()) : undefined;
 export const hapusSesi = t => t && jalan('DELETE FROM sesi WHERE token=?', sidik(t));
 
 export function siapkanAkun() {
   if (satu('SELECT 1 x FROM akun')) return null;
   const baru = [{ id: 'pusat', sandi: process.env.PUSAT_PASSWORD || sandiAcak() }];
-  jalan('INSERT INTO akun VALUES(?,?,?,?,?)', 'pusat', 'pusat', 'Pusat', null, hash(baru[0].sandi));
-  for (const s of SALES_AWAL) { const sandi = sandiAcak(); jalan('INSERT INTO akun VALUES(?,?,?,?,?)', s.id, 'sales', s.nama, s.wilayah, hash(sandi)); baru.push({ id: s.id, sandi }); }
+  jalan('INSERT INTO akun(id,peran,nama,wilayah,sandi) VALUES(?,?,?,?,?)', 'pusat', 'pusat', 'Pusat', null, hash(baru[0].sandi));
+  for (const s of SALES_AWAL) { const sandi = sandiAcak(); jalan('INSERT INTO akun(id,peran,nama,wilayah,sandi) VALUES(?,?,?,?,?)', s.id, 'sales', s.nama, s.wilayah, hash(sandi)); baru.push({ id: s.id, sandi }); }
   return baru;
 }
 
