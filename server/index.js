@@ -130,8 +130,8 @@ function batasi(kunci) { const g = gagalMasuk.get(kunci); if (g && g.n >= 8 && D
 function catatGagal(kunci) { const g = gagalMasuk.get(kunci); gagalMasuk.set(kunci, g && Date.now() - g.t < 15 * 60000 ? { n: g.n + 1, t: g.t } : { n: 1, t: Date.now() }); if (gagalMasuk.size > 5000) gagalMasuk.clear(); }
 
 async function isiBadan(req) { let s = ''; for await (const c of req) { s += c; if (s.length > 100000) throw new Tolak(413, 'Data terlalu besar'); } try { return s ? JSON.parse(s) : {}; } catch { throw new Tolak(400, 'Data tidak terbaca'); } }
-const TIPE = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json' };
-const BERKAS = new Set(['index.html', 'style.css', 'app.js']);
+const TIPE = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', png: 'image/png' };
+const BERKAS = new Set(['index.html', 'style.css', 'app.js', 'mitsubishi.png', 'dipo.png', 'ikon.png']);
 const kue = (t, umur) => `sesi=${t}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${umur}${HTTPS ? '; Secure' : ''}`;
 
 const server = http.createServer(async (req, res) => {
