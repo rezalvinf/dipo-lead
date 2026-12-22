@@ -50,10 +50,10 @@ async function proses(jid) {
     siar();
   } finally { berjalan.delete(jid); }
 }
-// Prospek baru tanpa lampiran iklan Meta dihitung Google/Organik. Tanda Meta tidak pernah ditimpa.
+// Prospek baru tanpa lampiran iklan Meta dihitung dari Google. Tanda Meta tidak pernah ditimpa.
 function tandaiSumber(m) {
   const baru = !D.satu('SELECT 1 x FROM prospek WHERE jid=?', m.jid), p = D.pastikanProspek(m.jid), kode = /kode:\s*(meta|google)/i.exec(m.teks || '')?.[1].toLowerCase();
-  const sumber = m.meta || kode === 'meta' ? 'Meta' : kode === 'google' ? 'Google' : baru ? 'Google/Organik' : null;
+  const sumber = m.meta || kode === 'meta' ? 'Meta' : kode === 'google' || baru ? 'Google' : null;
   if (sumber && p.sumber !== 'Meta') D.ubahProspek(p.id, { sumber });
 }
 function pesanMasuk(m) {

@@ -144,9 +144,9 @@ test('lampiran iklan Meta dikenali, pesan biasa tidak', () => {
   for (const a of [{ externalAdReply: { sourceUrl: 'https://fb.me/abc' } }, { externalAdReply: { sourceUrl: 'https://www.instagram.com/p/abc' } }, { externalAdReply: { sourceType: 'ad' } }, { externalAdReply: { ctwaClid: 'x' } }, { entryPointConversionSource: 'ctwa_ad' }, { conversionSource: 'FB_Ads' }]) assert.equal(dariIklanMeta(iklan(a)), true, JSON.stringify(a));
   for (const x of [null, { conversation: 'https://fb.me/abc' }, iklan(undefined), iklan({}), iklan({ externalAdReply: { sourceUrl: 'https://contoh-fb.me/abc' } }), { extendedTextMessage: { text: 'https://www.instagram.com/p/abc', matchedText: 'https://www.instagram.com/p/abc' } }]) assert.equal(dariIklanMeta(x), false, JSON.stringify(x));
 });
-test('sumber prospek ditandai Meta atau Google/Organik', async () => {
+test('sumber prospek ditandai Meta atau Google', async () => {
   const kirim = async (nomor, teks, meta) => { await req(pusat, 'POST', '/api/simulasi/masuk', { nomor, nama_wa: 'WA', teks, meta }); await tidur(130); return (await prospek(nomor)).sumber; };
   assert.equal(await kirim('081200000031', 'Halo, saya tadi lihat iklan L300', true), 'Meta'); assert.equal(await kirim('081200000031', 'Bekasi'), 'Meta');
-  assert.equal(await kirim('081200000032', 'mau tanya l300'), 'Google/Organik'); assert.equal(await kirim('081200000032', 'Halo', true), 'Meta', 'iklan yang datang belakangan tetap ditandai');
+  assert.equal(await kirim('081200000032', 'mau tanya l300'), 'Google'); assert.equal(await kirim('081200000032', 'Halo', true), 'Meta', 'iklan yang datang belakangan tetap ditandai');
   assert.equal(await kirim('081200000033', 'Halo. Kode: GOOGLE'), 'Google');
 });

@@ -66,7 +66,7 @@ function bagian() {
   $('.chat')?.style.setProperty('--tinggi-atas', $('.atas').offsetHeight + (window.DEMO ? $('#demo').offsetHeight : 0) + 'px');
 }
 
-const sumber = p => p?.sumber ? `<span class="sumber${p.sumber === 'Meta' ? ' meta' : ''}">${p.sumber === 'Meta' ? 'Meta' : 'Google/Organik'}</span>` : '';
+const sumber = p => p?.sumber ? `<span class="sumber${p.sumber === 'Meta' ? ' meta' : ''}">${e(p.sumber)}</span>` : '';
 
 // ---------- pusat: prospek ----------
 const SARING = { semua: ['Semua', () => true], pusat: ['Ditangani pusat', p => p.status === 'pusat'], dioper: ['Sudah dioper', p => p.status === 'dioper'], belum: ['Belum di-chat sales', p => didiamkan(p)], proses: ['Masih ditanya AI', p => p.status === 'proses'] };
