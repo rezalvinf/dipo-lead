@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import * as D from './db.js';
-import { pikir } from './ai.js';
+import { pikir, pembuka } from './ai.js';
 import { wa, mulaiSambung, putuskan, kirim, idBaru, tandaiDibaca, pernahSambung } from './wa.js';
 
 const SIMULASI = process.env.SIMULASI === '1', HTTPS = process.env.HTTPS === '1', PORT = Number(process.env.PORT || 3000);
@@ -32,7 +32,8 @@ async function proses(jid) {
     let p = D.pastikanProspek(jid);
     const pesan = D.semua('SELECT dari,teks,waktu FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 30', jid).reverse();
     const awal = pesan.at(-1)?.waktu;
-    const h = await pikir({ prospek: p, pesan, unit: s.unit.split(',').map(x => x.trim()).filter(Boolean), info: s.info });
+    const h = await pikir({ prospek: p, pesan, unit: s.unit.split(',').map(x => x.trim()).filter(Boolean), info: s.info, harga: s.harga });
+    const buka = pesan.some(m => m.dari !== 'prospek') ? '' : pembuka() + '\n\n';
     if (!D.satu('SELECT ai FROM chat WHERE jid=?', jid)?.ai) return; // pusat mengambil alih saat AI berpikir
     const sudahDitutup = !!p.ditutup;
     // Setelah chat ditutup, AI hanya memperbarui catatan supaya sales melihat pertanyaan terakhir.
@@ -41,11 +42,11 @@ async function proses(jid) {
     if (sudahDitutup) return;
     const adaBaru = D.satu("SELECT 1 x FROM pesan WHERE jid=? AND dari='prospek' AND waktu>? LIMIT 1", jid, awal ?? 0);
     if (adaBaru && !p.lengkap) return jadwalkan(jid);
-    if (h.ke_admin) { if (h.balasan) await kirimPesan(jid, h.balasan, 'ai', true); D.jalan('UPDATE chat SET ai=0 WHERE jid=?', jid); }
+    if (h.ke_admin) { if (h.balasan) await kirimPesan(jid, buka + h.balasan, 'ai', true); D.jalan('UPDATE chat SET ai=0 WHERE jid=?', jid); }
     else if (p.lengkap) {
       D.jalan('UPDATE prospek SET ditutup=? WHERE id=?', Date.now(), p.id);
-      await kirimPesan(jid, s.penutup.replaceAll('{sapaan}', p.sapaan || 'Bapak/Ibu').replaceAll('{nama}', p.nama).replaceAll('{unit}', p.unit).replaceAll('{domisili}', p.domisili), 'ai', true);
-    } else if (h.balasan && c.balasan_ai < MAKS_AI) { await kirimPesan(jid, h.balasan, 'ai', true); D.jalan('UPDATE chat SET balasan_ai=balasan_ai+1 WHERE jid=?', jid); }
+      await kirimPesan(jid, buka + (h.jawaban ? h.jawaban + '\n\n' : '') + s.penutup.replaceAll('{sapaan}', p.sapaan || 'Bapak/Ibu').replaceAll('{nama}', p.nama).replaceAll('{unit}', p.unit).replaceAll('{domisili}', p.domisili), 'ai', true);
+    } else if (h.balasan && c.balasan_ai < MAKS_AI) { await kirimPesan(jid, buka + h.balasan, 'ai', true); D.jalan('UPDATE chat SET balasan_ai=balasan_ai+1 WHERE jid=?', jid); }
     siar();
   } finally { berjalan.delete(jid); }
 }
