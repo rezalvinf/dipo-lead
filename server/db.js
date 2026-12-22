@@ -19,6 +19,14 @@ CREATE TABLE IF NOT EXISTS prospek(id INTEGER PRIMARY KEY AUTOINCREMENT, jid TEX
   dibuat INTEGER NOT NULL, lengkap INTEGER, ditutup INTEGER, sales_id TEXT REFERENCES akun(id), cara TEXT, tahan INTEGER DEFAULT 0, dikirim INTEGER, dibuka INTEGER, wa_dibuka INTEGER, dihubungi INTEGER);
 CREATE TABLE IF NOT EXISTS setelan(kunci TEXT PRIMARY KEY, nilai TEXT);
 `);
+// Kolom tambahan untuk database yang sudah berjalan.
+// selesai: chat ditutup setelah data lengkap. sejak: awal percakapan yang sedang ditangani AI. dipegang: terakhir kali pusat menangani sendiri.
+if (!db.prepare('PRAGMA table_info(chat)').all().some(k => k.name === 'selesai')) db.exec(`
+BEGIN;
+ALTER TABLE chat ADD COLUMN selesai INTEGER; ALTER TABLE chat ADD COLUMN sejak INTEGER; ALTER TABLE chat ADD COLUMN dipegang INTEGER;
+UPDATE chat SET selesai=(SELECT ditutup FROM prospek p WHERE p.jid=chat.jid);
+UPDATE chat SET dipegang=(SELECT MAX(waktu) FROM pesan m WHERE m.jid=chat.jid AND m.dari='pusat' AND m.waktu>=CAST(COALESCE((SELECT nilai FROM setelan WHERE kunci='wa_sejak'),'0') AS INTEGER)) WHERE ai=0;
+COMMIT;`);
 
 export const semua = (sql, ...p) => db.prepare(sql).all(...p);
 export const satu = (sql, ...p) => db.prepare(sql).get(...p);
@@ -100,6 +108,10 @@ export function simpanPesan({ id, jid, dari, teks, media = null, mime = null, wa
   if (dari === 'prospek' && !lama) jalan('UPDATE chat SET belum_dibaca=belum_dibaca+1 WHERE jid=?', jid);
   return true;
 }
+
+export const pegang = jid => jalan('UPDATE chat SET ai=0, dipegang=? WHERE jid=?', Date.now(), jid);
+// Tidak ditutup kalau prospek mengirim pesan baru saat AI sedang mengirim penutup.
+export const selesaikan = (jid, sampai) => jalan("UPDATE chat SET selesai=? WHERE jid=? AND NOT EXISTS(SELECT 1 FROM pesan WHERE jid=chat.jid AND dari='prospek' AND waktu>?)", Date.now(), jid, sampai);
 
 // ---------- prospek ----------
 export function pastikanProspek(jid) {

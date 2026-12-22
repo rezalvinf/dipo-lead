@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { pikirGemini, pembuka } from '../server/ai.js';
@@ -53,10 +54,40 @@ test('pertanyaan tanpa tanda tanya tidak dikira domisili atau nama', async () =>
   assert.deepEqual([p.domisili, p.nama, p.sales_id], ['Sidoarjo', 'Joko', 'surabaya']); assert.match(p.catatan, /DP 50 juta.*harga cash/);
 });
 test('daerah tidak jelas tidak ditebak', async () => assert.equal((await ngobrol('081200000007', 'l300', 'Waru', 'Dedi')).status, 'pusat'));
-test('pertanyaan setelah chat ditutup masuk ke catatan sales tanpa balasan AI baru', async () => {
-  const a = await prospek('081200000002'), n = (await req(pusat, 'GET', '/api/pesan?jid=' + encodeURIComponent(a.jid))).isi.length;
-  const b = await ngobrol('081200000002', 'bisa tukar tambah?');
-  assert.match(b.catatan, /tukar tambah/); assert.equal((await req(pusat, 'GET', '/api/pesan?jid=' + encodeURIComponent(a.jid))).isi.length, n + 1);
+const isiChat = async p => (await req(pusat, 'GET', '/api/pesan?jid=' + encodeURIComponent(p.jid))).isi;
+const kotak = async p => (await req(pusat, 'GET', '/api/state')).isi.chat.find(c => c.jid === p.jid);
+test('data lengkap membuat chat selesai, lalu terbuka lagi dan dijawab saat prospek chat', async () => {
+  const a = await prospek('081200000002'), n = (await isiChat(a)).length;
+  assert.ok((await kotak(a)).selesai);
+  for (const [r, b] of [['/api/chat/kirim', { teks: 'Halo' }], ['/api/chat/ai', { nyala: false }]]) assert.equal((await req(pusat, 'POST', r, { jid: a.jid, ...b })).kode, 409);
+  assert.equal((await isiChat(a)).length, n);
+  const b = await ngobrol('081200000002', 'bisa tukar tambah?'), ps = await isiChat(a);
+  assert.match(b.catatan, /tukar tambah/); assert.equal(b.sales_id, a.sales_id); assert.equal((await kotak(a)).selesai, null);
+  assert.equal(ps.length, n + 2); assert.equal(ps.at(-1).dari, 'ai'); assert.doesNotMatch(ps.at(-1).teks, /akan diteruskan dan secepatnya|berdomisili|Galuh/);
+  await ngobrol('081200000002', 'harga berapa?'); assert.match((await isiChat(a)).at(-1).teks, /Xpander Cross - MT: Rp348/);
+  assert.equal((await req(pusat, 'POST', '/api/chat/kirim', { jid: a.jid, teks: 'Saya bantu ya' })).kode, 200);
+});
+test('nomor yang punya riwayat chat tetap dijawab, kecuali baru ditangani pusat', async () => {
+  const db = new DatabaseSync(DIR + '/dipo.db'), lalu = Date.now() - 40 * 864e5;
+  const riwayat = (nomor, waktu, dipegang) => { const jid = nomor.replace(/^0/, '62') + '@s.whatsapp.net'; db.prepare('INSERT INTO chat(jid,nomor,terakhir,ai,dipegang) VALUES(?,?,?,0,?)').run(jid, nomor, waktu, dipegang); for (const [i, d, t] of [[1, 'prospek', 'nama saya Lama, triton'], [2, 'pusat', 'Baik pak']]) db.prepare('INSERT INTO pesan(id,jid,dari,teks,waktu) VALUES(?,?,?,?,?)').run('r' + i, jid, d, t, waktu + i); };
+  riwayat('081200000020', lalu, null); riwayat('081200000021', Date.now() - 36e5, null); riwayat('081200000022', Date.now() - 36e5, Date.now() - 36e5); riwayat('081200000023', lalu, lalu); db.close();
+  for (const n of ['081200000020', '081200000021', '081200000023']) {
+    const p = await ngobrol(n, 'mau tanya mobil'), ps = await isiChat(p);
+    assert.equal(ps.length, 4, n); assert.match(ps.at(-1).teks, /^Halo ka selamat .* Galuh[^]*Unit apa/); assert.equal(p.nama, null, 'riwayat lama tidak dipakai sebagai data');
+  }
+  await ngobrol('081200000022', 'mau tanya mobil'); assert.equal((await isiChat({ jid: '6281200000022@s.whatsapp.net' })).length, 3);
+});
+test('database lama ditambah kolom tanpa kehilangan data', async () => {
+  const d = mkdtempSync(tmpdir() + '/dipo-lama-'), db = new DatabaseSync(d + '/dipo.db'), kini = Date.now();
+  db.exec(`CREATE TABLE chat(jid TEXT PRIMARY KEY, nomor TEXT, nama_wa TEXT, terakhir INTEGER, cuplikan TEXT, belum_dibaca INTEGER DEFAULT 0, ai INTEGER DEFAULT 0, balasan_ai INTEGER DEFAULT 0);
+    CREATE TABLE pesan(id TEXT, jid TEXT NOT NULL, dari TEXT NOT NULL, teks TEXT, media TEXT, mime TEXT, waktu INTEGER NOT NULL, PRIMARY KEY(jid,id));
+    CREATE TABLE prospek(id INTEGER PRIMARY KEY AUTOINCREMENT, jid TEXT UNIQUE, nama TEXT, domisili TEXT, kota_resmi TEXT, unit TEXT, nomor TEXT, catatan TEXT, sapaan TEXT, sumber TEXT, dibuat INTEGER NOT NULL, lengkap INTEGER, ditutup INTEGER, sales_id TEXT, cara TEXT, tahan INTEGER DEFAULT 0, dikirim INTEGER, dibuka INTEGER, wa_dibuka INTEGER, dihubungi INTEGER);
+    CREATE TABLE setelan(kunci TEXT PRIMARY KEY, nilai TEXT); INSERT INTO setelan VALUES('wa_sejak','${kini - 1000}');
+    INSERT INTO chat(jid,ai) VALUES('a',1),('b',0),('c',0); INSERT INTO prospek(jid,dibuat,ditutup) VALUES('a',1,5);
+    INSERT INTO pesan(id,jid,dari,waktu) VALUES('1','b','pusat',${kini}),('2','c','pusat',${kini - 5000});`); db.close();
+  for (let i = 0; i < 2; i++) execFileSync('node', ['-e', "await import('./server/db.js')", '--input-type=module'], { env: { ...process.env, DATA_DIR: d }, stdio: 'pipe' });
+  const h = new DatabaseSync(d + '/dipo.db'), r = h.prepare('SELECT jid,selesai,dipegang FROM chat ORDER BY jid').all().map(x => [x.jid, x.selesai, x.dipegang]); h.close(); rmSync(d, { recursive: true, force: true });
+  assert.deepEqual(r, [['a', 5, null], ['b', null, kini], ['c', null, null]]);
 });
 test('balasan pusat menghentikan AI', async () => {
   const p = await ngobrol('081200000008', 'halo'); await req(pusat, 'POST', '/api/chat/kirim', { jid: p.jid, teks: 'Saya bantu ya' });
