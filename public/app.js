@@ -265,8 +265,18 @@ function isiChat() {
   if (bawah) keBawah();
   if ($('#data').contains(document.activeElement) && document.activeElement.dataset.oper) return;
   $('#data').innerHTML = `<div class="sakelar"><h2>Data prospek</h2><button class="teks tutup-data">Tutup</button></div>` + (p ? `<dl class="isian"><dt>Nama</dt><dd>${isi(p.nama)}</dd><dt>Domisili</dt><dd>${isi(p.domisili)}${p.wilayah ? `<div class="ket ${p.wilayah.tercakup ? '' : 'luar'}">${e(p.wilayah.ket)}</div>` : ''}</dd><dt>Unit yang diinginkan</dt><dd>${isi(p.unit)}</dd><dt>Nomor WhatsApp</dt><dd>${isi(nomor(p.nomor))}</dd><dt>Sumber</dt><dd>${sumber(p) || isi('', 'Belum diketahui')}</dd><dt>Catatan</dt><dd class="catat">${isi(p.catatan, 'Tidak ada catatan')}</dd></dl><div class="pegang ${p.status}"><label>Dipegang oleh${pilihan(p)}</label><div class="ket">${jejak(p)}</div></div><button data-ubah="${p.id}">Ubah data</button>` : `<p class="redup">Chat ini belum dicatat sebagai prospek.</p><button id="catat">Catat sebagai prospek</button>`);
+  $('#data').insertAdjacentHTML('beforeend', '<button class="teks" id="hapus-chat">Hapus chat</button>'); $('#hapus-chat').onclick = () => dialogHapus(c, p);
   pasang($('#data')); $('.tutup-data').onclick = () => mundur(tutupData);
   if ($('#catat')) $('#catat').onclick = coba(async () => { const r = await kirim('/api/prospek/buat', { jid }); st = await api('GET', '/api/state'); bagian(); dialogUbah(r.id); });
+}
+
+function dialogHapus(c, p) {
+  const d = dialog(`<form><h2>Hapus chat ${e(p?.nama || namaWa(c) || nomor(c.nomor))}?</h2><p>Semua pesan dan data prospek nomor ${nomor(c.nomor)} dihapus dari website ini${p?.sales_id ? ', termasuk dari inbox ' + e(namaSales(p.sales_id)) : ''}. Tidak bisa dikembalikan.</p><p class="ket">Chat di WhatsApp tidak ikut terhapus. Kalau nomor ini chat lagi, AI menanyakan datanya dari awal.</p><div class="tombol"><button type="button" data-tutup>Batal</button><button class="utama">Hapus chat</button></div></form>`);
+  $('form', d).onsubmit = coba(async ev => {
+    ev.preventDefault(); await kirim('/api/chat/hapus', { jid: c.jid }); d.close();
+    const n = lapisan.length; lapisan.length = 0; if (n) history.go(-n);
+    jid = null; pesan = []; $('.chat')?.classList.remove('buka', 'lihat-data'); st = await api('GET', '/api/state'); bagian(); kabar('Chat dihapus');
+  });
 }
 
 // ---------- pusat: akun ----------

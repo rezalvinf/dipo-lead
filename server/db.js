@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { SALES_AWAL, cekWilayah, pasangDaerah, pilihSales } from '../public/area.js';
 
@@ -114,6 +114,14 @@ export const namaiChat = (jid, nama, timpa) => jalan(`UPDATE chat SET nama_wa=? 
 export const pegang = jid => jalan('UPDATE chat SET ai=0, dipegang=? WHERE jid=?', Date.now(), jid);
 // Tidak ditutup kalau prospek mengirim pesan baru saat AI sedang mengirim penutup.
 export const selesaikan = (jid, sampai) => jalan("UPDATE chat SET selesai=? WHERE jid=? AND NOT EXISTS(SELECT 1 FROM pesan WHERE jid=chat.jid AND dari='prospek' AND waktu>?)", Date.now(), jid, sampai);
+
+// Menghapus chat beserta pesan, media, dan data prospeknya. Kalau nomor itu chat lagi, dianggap prospek baru.
+export function hapusChat(jid) {
+  const media = semua('SELECT media FROM pesan WHERE jid=? AND media IS NOT NULL', jid);
+  db.exec('BEGIN');
+  try { for (const t of ['pesan', 'prospek', 'chat']) jalan(`DELETE FROM ${t} WHERE jid=?`, jid); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  for (const m of media) if (!satu('SELECT 1 x FROM pesan WHERE media=?', m.media)) rmSync(`${DATA}/media/${m.media}`, { force: true });
+}
 
 // ---------- prospek ----------
 export function pastikanProspek(jid) {
