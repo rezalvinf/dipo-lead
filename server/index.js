@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import * as D from './db.js';
 import { pikir, pembuka, gemini, tesGemini } from './ai.js';
 import * as N from './notif.js';
+import * as M from './masuk.js';
 import { wa, mulaiSambung, putuskan, kirim, idBaru, tandaiDibaca, pernahSambung } from './wa.js';
 
 const SIMULASI = process.env.SIMULASI === '1', HTTPS = process.env.HTTPS === '1', PORT = Number(process.env.PORT || 3000);
@@ -112,7 +113,7 @@ const PUSAT = {
   'GET /api/state': () => ({
     prospek: D.daftarProspek(),
     chat: D.semua('SELECT * FROM chat WHERE terakhir IS NOT NULL ORDER BY terakhir DESC LIMIT 300'),
-    sales: D.semua("SELECT id,nama,wilayah FROM akun WHERE peran='sales' ORDER BY rowid"),
+    sandi_awal: !D.satu("SELECT diganti FROM akun WHERE id='pusat'").diganti, sales: D.semua("SELECT id,nama,wilayah,diganti FROM akun WHERE peran='sales' ORDER BY rowid"),
     wa: SIMULASI ? { status: 'simulasi' } : wa, setelan: (({ wa_aktif, wa_sejak, ...s }) => s)(D.setelan()), gemini, simulasi: SIMULASI
   }),
   'GET /api/pesan': (_, q) => D.semua('SELECT id,dari,teks,media,mime,waktu FROM (SELECT rowid r,* FROM pesan WHERE jid=? ORDER BY waktu DESC, rowid DESC LIMIT 200) ORDER BY waktu, r', String(q.get('jid'))),
@@ -125,7 +126,7 @@ const PUSAT = {
   'POST /api/prospek/ubah': b => { const p = prospek(b.id), d = {}; for (const k of ['nama', 'domisili', 'unit', 'nomor', 'catatan']) if (typeof b[k] === 'string') d[k] = b[k]; if (d.domisili !== undefined && d.domisili.trim() !== (p.domisili || '')) d.kota_resmi = ''; D.ubahProspek(p.id, d); const s = D.operOtomatis(p.id); if (s) kabariSales(p.id); return { sales: s && sales(s).nama }; },
   'POST /api/prospek/oper': b => { const p = prospek(b.id), s = sales(b.sales); D.jalan('UPDATE prospek SET tahan=1 WHERE id=?', p.id); D.oper(p.id, s.id, 'manual'); if (p.sales_id !== s.id) kabariSales(p.id); return { sales: s.nama }; },
   'POST /api/prospek/tarik': b => { const p = prospek(b.id); D.jalan('UPDATE prospek SET sales_id=NULL, cara=NULL, dikirim=NULL, dibuka=NULL, wa_dibuka=NULL, dihubungi=NULL, tahan=1, lengkap=COALESCE(lengkap,?) WHERE id=?', Date.now(), p.id); },
-  'POST /api/sales/sandi': b => { const s = sales(b.id), sandi = D.sandiAcak(); D.gantiSandi(s.id, sandi); return { sandi }; },
+  'POST /api/sales/sandi': b => { const s = sales(b.id), sandi = M.sandiAcak(); D.gantiSandi(s.id, sandi); return { sandi }; },
   'POST /api/sales/nama': b => { const s = sales(b.id), n = String(b.nama || '').trim(); wajib(n && n.length <= 60, 'Nama belum diisi'); D.jalan('UPDATE akun SET nama=? WHERE id=?', n, s.id); },
   'POST /api/setelan': b => D.simpanSetelan(b),
   'POST /api/wa/sambung': () => { wajib(!SIMULASI, 'Mode simulasi tidak menyambung ke WhatsApp', 409); mulaiSambung(kait); },
@@ -141,21 +142,26 @@ const SALES = {
   'POST /api/inbox/hubungi': (b, _, a) => { const p = punyaku(a, b.id); D.jalan('UPDATE prospek SET dihubungi=? WHERE id=?', b.sudah ? p.dihubungi || Date.now() : null, p.id); }
 };
 
-const gagalMasuk = new Map();
-function batasi(kunci) { const g = gagalMasuk.get(kunci); if (g && g.n >= 8 && Date.now() - g.t < 15 * 60000) throw new Tolak(429, 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.'); }
-function catatGagal(kunci) { const g = gagalMasuk.get(kunci); gagalMasuk.set(kunci, g && Date.now() - g.t < 15 * 60000 ? { n: g.n + 1, t: g.t } : { n: 1, t: Date.now() }); if (gagalMasuk.size > 5000) gagalMasuk.clear(); }
+const jaga = M.penjaga(D.db), perangkat = M.pengenal(D.DATA + '/kunci-masuk');
+const PENUH = 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.';
 
 async function isiBadan(req) { let s = ''; for await (const c of req) { s += c; if (s.length > 100000) throw new Tolak(413, 'Data terlalu besar'); } try { return s ? JSON.parse(s) : {}; } catch { throw new Tolak(400, 'Data tidak terbaca'); } }
 const TIPE = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', png: 'image/png', webmanifest: 'application/manifest+json' };
 const BERKAS = new Set(['index.html', 'style.css', 'app.js', 'mitsubishi.png', 'dipo.png', 'ikon.png', 'ikon-180.png', 'ikon-192.png', 'ikon-512.png', 'ikon-penuh.png', 'ikon-lencana.png', 'sw.js', 'manifest.webmanifest']);
-const kue = (t, umur) => `sesi=${t}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${umur}${HTTPS ? '; Secure' : ''}`;
+// Awalan __Host- membuat browser menolak kue ini dari subdomain lain atau tanpa HTTPS.
+const KUE = HTTPS ? '__Host-' : '';
+const ambilKue = (req, nama) => (req.headers.cookie || '').split(/;\s*/).find(x => x.startsWith(KUE + nama + '='))?.slice((KUE + nama).length + 1);
+const kue = (nama, isi, umur) => `${KUE}${nama}=${isi}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${umur}${HTTPS ? '; Secure' : ''}`;
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x'), token = /(?:^|;\s*)sesi=([a-f0-9]{64})/.exec(req.headers.cookie || '')?.[1];
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin'); res.setHeader('Cross-Origin-Resource-Policy', 'same-origin'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (HTTPS) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   const json = (kode, o) => { res.writeHead(kode, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o ?? { ok: true })); };
   try {
+    let url; try { url = new URL(req.url, 'http://x'); } catch { throw new Tolak(400, 'Alamat tidak terbaca'); }
+    const token = /^[a-f0-9]{64}$/.exec(ambilKue(req, 'sesi') || '')?.[0];
     if (!url.pathname.startsWith('/api/')) {
       const f = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       wajib(req.method === 'GET' && BERKAS.has(f), 'Tidak ditemukan', 404);
@@ -163,22 +169,26 @@ const server = http.createServer(async (req, res) => {
       return res.end(await readFile(new URL('../public/' + f, import.meta.url)));
     }
     if (req.method === 'POST') wajib(/^application\/json/.test(req.headers['content-type'] || ''), 'Format tidak didukung', 415);
+    wajib(['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site']), 'Permintaan dari situs lain ditolak', 403);
     const rute = req.method + ' ' + url.pathname, akun = D.bacaSesi(token);
     if (rute === 'POST /api/masuk') {
-      const b = await isiBadan(req), id = String(b.id || '').trim().toLowerCase(), kunci = id + '|' + req.socket.remoteAddress;
-      batasi(kunci);
-      const a = D.satu('SELECT * FROM akun WHERE id=?', id);
-      if (!a || !D.cocok(String(b.sandi || ''), a.sandi)) { catatGagal(kunci); throw new Tolak(401, 'Nama akun atau kata sandi salah'); }
-      gagalMasuk.delete(kunci); res.setHeader('Set-Cookie', kue(D.buatSesi(a.id), 14 * 86400));
+      const b = await isiBadan(req), id = String(b.id || '').trim().toLowerCase().slice(0, 60), sandi = String(b.sandi || '').slice(0, 200);
+      const a = D.satu('SELECT * FROM akun WHERE id=?', id), kenal = perangkat.kenal(ambilKue(req, 'kenal'), a), kunci = kenal ? ['k:' + kenal] : ['a:' + id, 'i:' + M.alamat(req, HTTPS)];
+      wajib(jaga.coba(kunci), PENUH, 429);
+      if (!await M.cocok(sandi, a?.sandi)) throw new Tolak(401, 'Nama akun atau kata sandi salah');
+      jaga.berhasil(kunci); if (M.perluDiperbarui(a.sandi)) D.jalan('UPDATE akun SET sandi=? WHERE id=? AND sandi=?', M.hash(sandi), a.id, a.sandi);
+      res.setHeader('Set-Cookie', [kue('sesi', D.buatSesi(a.id), 14 * 86400), kue('kenal', perangkat.buat(a), 180 * 86400)]);
+      if (!kenal) kabari('pusat', { judul: 'Masuk dari perangkat baru', isi: `Akun ${a.nama} baru saja masuk. Kalau bukan orangnya, segera ganti kata sandinya.`, tag: 'masuk-' + a.id, buka: '' });
       return json(200, { id: a.id, peran: a.peran, nama: a.nama, wilayah: a.wilayah });
     }
     wajib(akun, 'Silakan masuk dulu', 401);
     if (rute === 'GET /api/saya') return json(200, akun);
-    if (rute === 'POST /api/keluar') { D.hapusSesi(token); res.setHeader('Set-Cookie', kue('', 0)); return json(200); }
+    if (rute === 'POST /api/keluar') { D.hapusSesi(token); res.setHeader('Set-Cookie', kue('sesi', '', 0)); return json(200); }
     if (rute === 'POST /api/sandi') {
-      const b = await isiBadan(req); wajib(D.cocok(String(b.lama || ''), D.satu('SELECT sandi FROM akun WHERE id=?', akun.id).sandi), 'Kata sandi lama salah', 403);
-      wajib(String(b.baru || '').length >= 8, 'Kata sandi baru minimal 8 karakter'); D.gantiSandi(akun.id, String(b.baru));
-      res.setHeader('Set-Cookie', kue(D.buatSesi(akun.id), 14 * 86400)); return json(200);
+      const b = await isiBadan(req), baru = String(b.baru || ''), kunci = ['s:' + akun.id]; wajib(jaga.coba(kunci), PENUH, 429);
+      wajib(await M.cocok(String(b.lama || '').slice(0, 200), D.satu('SELECT sandi FROM akun WHERE id=?', akun.id).sandi), 'Kata sandi lama salah', 403); jaga.berhasil(kunci);
+      const lemah = M.sandiLemah(baru, akun.id); wajib(!lemah, lemah); wajib(baru !== b.lama, 'Kata sandi baru harus berbeda dari yang lama'); D.gantiSandi(akun.id, baru);
+      res.setHeader('Set-Cookie', [kue('sesi', D.buatSesi(akun.id), 14 * 86400), kue('kenal', perangkat.buat(D.satu('SELECT id,diganti FROM akun WHERE id=?', akun.id)), 180 * 86400)]); return json(200);
     }
     if (rute === 'GET /api/notif') return json(200, { kunci: N.kunciPublik });
     if (rute === 'POST /api/notif') {
@@ -200,11 +210,13 @@ const server = http.createServer(async (req, res) => {
     const hasil = await aksi(req.method === 'POST' ? await isiBadan(req) : null, url.searchParams, akun);
     json(200, hasil ?? null); if (req.method === 'POST') siar();
   } catch (e) {
+    if (e instanceof M.Sibuk) e = new Tolak(503, 'Server sedang sibuk. Coba lagi sebentar.');
     if (!(e instanceof Tolak)) console.error(e);
     if (!res.headersSent) json(e.kode || 500, { salah: e instanceof Tolak ? e.message : 'Terjadi kesalahan di server' }); else res.end();
   }
 });
 
+server.headersTimeout = 15000; server.requestTimeout = 30000;
 process.on('unhandledRejection', e => console.error('[Server]', e?.message || e));
 const baru = D.siapkanAkun();
 if (baru) { console.log('\nAkun baru dibuat. Simpan kata sandi ini, karena hanya ditampilkan sekali:\n'); for (const a of baru) console.log('  ' + a.id.padEnd(12) + a.sandi); console.log(); }

@@ -4,7 +4,9 @@ import { execFileSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { createECDH } from 'node:crypto';
+import { connect } from 'node:net';
+import { createECDH, randomBytes, scryptSync } from 'node:crypto';
+import { alamat, cocok, hash, penjaga, perluDiperbarui, sandiLemah } from '../server/masuk.js';
 import { pikir, pikirGemini, pembuka, gemini } from '../server/ai.js';
 import { cekWilayah, pasangDaerah } from '../public/area.js';
 import { dariIklanMeta, namaKontak } from '../server/sumber.js';
@@ -232,4 +234,46 @@ test('chat dihapus pusat, lalu nomor yang sama mulai dari awal', async () => {
   assert.equal((await req(pusat, 'POST', '/api/chat/hapus', { jid: p.jid })).kode, 404);
   const b = await ngobrol('081200000071', 'halo'), ps = await isiChat(b); assert.notEqual(b.id, p.id); assert.deepEqual([b.nama, b.domisili, b.unit, b.sales_id], [null, null, null, null]); assert.match(ps.at(-1).teks, /Galuh[^]*Unit apa/);
   assert.equal((await ngobrol('081200000071', 'triton', 'Sidoarjo', 'Contoh Baru')).sales_id, 'surabaya');
+});
+const login = async (id, sandi, { kue = '', tajuk = {}, u = U } = {}) => { const r = await fetch(u + '/api/masuk', { method: 'POST', headers: { 'content-type': 'application/json', cookie: kue, ...tajuk }, body: JSON.stringify({ id, sandi }) }); return { kode: r.status, kue: r.headers.getSetCookie(), isi: await r.json() }; };
+test('tebakan kata sandi dibatasi, tetapi pemilik akun tidak bisa dikunci orang lain', async () => {
+  const id = 'jakarta1', sah = await login(id, sandi(id)); assert.equal(sah.kode, 200);
+  const kenal = sah.kue.find(k => k.startsWith('kenal=')).split(';')[0];
+  const serang = await Promise.all(Array.from({ length: 14 }, (_, i) => login(id, 'tebak' + i))), kode = serang.map(r => r.kode);
+  assert.equal(kode.filter(k => k === 401).length, 8, 'percobaan bersamaan ikut dibatasi'); assert.ok(kode.every(k => k === 401 || k === 429));
+  assert.equal((await login(id, sandi(id))).kode, 429, 'perangkat asing diblokir walaupun kata sandinya benar');
+  assert.equal((await login(id, sandi(id), { kue: kenal })).kode, 200, 'perangkat yang dikenal tetap bisa masuk');
+  assert.equal((await login(id, 'salah', { kue: kenal })).kode, 401, 'tanda perangkat saja tidak cukup');
+  assert.equal((await login(id, sandi(id), { kue: 'kenal=' + 'a'.repeat(32) + '.' + 'b'.repeat(64) })).kode, 429, 'tanda palsu ditolak');
+  assert.equal((await login('pekanbaru', 'x', { kue: kenal })).kode, 429, 'tanda milik akun lain tidak berlaku');
+  const db = new DatabaseSync(DIR + '/dipo.db'); assert.ok(db.prepare("SELECT n FROM gagal WHERE kunci='a:jakarta1'").get().n >= 8, 'tersimpan di database'); db.close();
+  assert.deepEqual((await login('tidakada', 'x')).isi, (await login('medan', 'x')).isi, 'pesan sama untuk akun yang tidak ada');
+  const db2 = new DatabaseSync(DIR + '/dipo.db'); db2.exec('DELETE FROM gagal'); db2.close();
+});
+test('batas per alamat tidak terhapus oleh satu login yang sah', () => {
+  const db = new DatabaseSync(':memory:'); db.exec('CREATE TABLE gagal(kunci TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)'); const j = penjaga(db);
+  for (let i = 0; i < 20; i++) assert.ok(j.coba(['a:x' + i, 'i:1'])); assert.ok(j.coba(['a:sah', 'i:1'])); j.berhasil(['a:sah', 'i:1']);
+  assert.equal(db.prepare("SELECT n FROM gagal WHERE kunci='i:1'").get().n, 20); for (let i = 0; i < 10; i++) j.coba(['a:y' + i, 'i:1']); assert.equal(j.coba(['a:z', 'i:1']), false);
+  db.exec('UPDATE gagal SET t=1'); assert.ok(j.coba(['a:z', 'i:1']), 'terbuka lagi setelah 15 menit');
+  const r = (x, a = '10.0.0.1') => ({ headers: { 'x-real-ip': x }, socket: { remoteAddress: a } }); assert.equal(alamat(r('1.2.3.4'), true), '1.2.3.4'); assert.equal(alamat(r('1.2.3.4'), false), '10.0.0.1'); assert.equal(alamat(r('ngawur'), true), '10.0.0.1');
+});
+test('kata sandi lama tetap berlaku lalu diperkuat, dan yang lemah ditolak', async () => {
+  const g = randomBytes(16), db = new DatabaseSync(DIR + '/dipo.db'), lihat = () => db.prepare("SELECT sandi FROM akun WHERE id='jakarta2'").get().sandi;
+  db.prepare("UPDATE akun SET sandi=? WHERE id='jakarta2'").run(g.toString('hex') + ':' + scryptSync('contoh-lama', g, 32).toString('hex')); assert.ok(perluDiperbarui(lihat()));
+  assert.equal((await login('jakarta2', 'contoh-lamaa')).kode, 401); assert.ok(perluDiperbarui(lihat())); assert.equal((await login('jakarta2', 'contoh-lama')).kode, 200); assert.ok(!perluDiperbarui(lihat())); assert.equal((await login('jakarta2', 'contoh-lama')).kode, 200); db.close();
+  const h = hash('a'); assert.ok(await cocok('a', h)); assert.ok(!await cocok('b', h)); assert.ok(!await cocok('a', undefined));
+  for (const s of ['pendek', 'aaaaaaaaaaaaaa', 'mitsubishi123', 'pusatdipo12345', 'x'.repeat(300)]) assert.ok(sandiLemah(s, 'pusat'), s); assert.equal(sandiLemah('kopi-jendela-sepeda-7', 'pusat'), null);
+  assert.equal((await req(pusat, 'GET', '/api/state')).isi.sandi_awal, true); assert.equal((await req(pusat, 'POST', '/api/sandi', { lama: sandi('pusat'), baru: 'mitsubishi123' })).kode, 400);
+  const lama = pusat, r = await req(pusat, 'POST', '/api/sandi', { lama: sandi('pusat'), baru: 'kopi-jendela-sepeda-7' }); assert.equal(r.kode, 200); pusat = r.kue;
+  assert.equal((await req(lama, 'GET', '/api/state')).kode, 401, 'perangkat lain keluar'); const st = (await req(pusat, 'GET', '/api/state')).isi; assert.equal(st.sandi_awal, false); assert.ok(!JSON.stringify(st).includes('v2:'));
+});
+test('permintaan dari situs lain ditolak, dan tajuk keamanan terpasang di mode HTTPS', async () => {
+  const json = { 'content-type': 'application/json' }; assert.equal((await req(pusat, 'POST', '/api/setelan', {}, { ...json, 'sec-fetch-site': 'cross-site' })).kode, 403); assert.equal((await req(pusat, 'POST', '/api/setelan', {}, { ...json, 'sec-fetch-site': 'same-origin' })).kode, 200);
+  const kode = await new Promise((ok, gagal) => { const c = connect(PORT, 'localhost', () => c.write('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n')); c.on('data', d => ok(String(d).split(' ')[1])); c.on('error', gagal); }); assert.equal(kode, '400');
+  const d = mkdtempSync(tmpdir() + '/dipo-https-'), p = spawn('node', ['server/index.js'], { env: { ...process.env, SIMULASI: '1', HTTPS: '1', PORT: 3978, DATA_DIR: d, GEMINI_API_KEY: '', PUSAT_PASSWORD: 'contoh-uji-saja' } }); let l = ''; p.stdout.on('data', x => { l += x; });
+  try { for (let i = 0; i < 80 && !l.includes('Buka http'); i++) await tidur(100);
+    const u = 'http://localhost:3978', h = (await fetch(u)).headers; assert.match(h.get('strict-transport-security'), /max-age/); assert.match(h.get('x-robots-tag'), /noindex/); assert.doesNotMatch(await (await fetch(u + '/app.js')).text(), /pusat atau jakarta1/);
+    const r = await login('pusat', 'contoh-uji-saja', { u }); assert.equal(r.kode, 200); for (const k of r.kue) assert.match(k, /^__Host-(sesi|kenal)=.*Path=\/; HttpOnly; SameSite=Strict; .*Secure/);
+    assert.equal((await fetch(u + '/api/state', { headers: { cookie: r.kue[0].split(';')[0] } })).status, 200); assert.equal((await fetch(u + '/api/state', { headers: { cookie: r.kue[0].split(';')[0].replace('__Host-', '') } })).status, 401);
+  } finally { p.kill(); await new Promise(x => p.on('exit', x)); rmSync(d, { recursive: true, force: true }); }
 });
