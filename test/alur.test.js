@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createECDH } from 'node:crypto';
 import { pikir, pikirGemini, pembuka, gemini } from '../server/ai.js';
@@ -222,4 +222,14 @@ test('Gemini: format cadangan dicoba, kota ditanyakan, dan kegagalan tercatat', 
   try { const c = await pikir(ctx, { kunci: 'x', jeda: 1, ambil: async () => { n++; return new Response('quota', { status: 429 }); } }); assert.equal(n, 2); assert.ok(c.balasan); assert.equal(gemini.oke, false); assert.match(gemini.salah, /Kuota/);
     await pikir(ctx, { kunci: 'x', ambil: async () => new Response('API key not valid', { status: 400 }) }); assert.match(gemini.salah, /Kunci API ditolak/); await pikir(ctx, { kunci: 'x', ambil: async () => jawab() }); assert.equal(gemini.oke, true); } finally { console.error = salah; gemini.ada = false; }
   assert.equal((await req(pusat, 'POST', '/api/gemini/tes')).isi.ada, false); assert.equal((await req(await masuk('jakarta2'), 'POST', '/api/gemini/tes')).kode, 404);
+});
+test('chat dihapus pusat, lalu nomor yang sama mulai dari awal', async () => {
+  const p = await ngobrol('081200000071', 'l300', 'Medan', 'Contoh Hapus'), lain = await prospek('081200000064'), n = (await isiChat(lain)).length; assert.equal(p.sales_id, 'medan');
+  assert.equal((await req(await masuk('jakarta1'), 'POST', '/api/chat/hapus', { jid: p.jid })).kode, 404); assert.equal((await req('', 'POST', '/api/chat/hapus', { jid: p.jid })).kode, 401); assert.ok(await prospek('081200000071'));
+  const db = new DatabaseSync(DIR + '/dipo.db'), f = DIR + '/media/contoh-hapus'; writeFileSync(f, 'x'); db.prepare("INSERT INTO pesan(id,jid,dari,media,mime,waktu) VALUES('m1',?,'prospek','contoh-hapus','image/png',1)").run(p.jid); db.close();
+  assert.equal((await req(pusat, 'POST', '/api/chat/hapus', { jid: p.jid })).kode, 200);
+  assert.equal(await prospek('081200000071'), undefined); assert.equal(await kotak(p), undefined); assert.equal((await isiChat(p)).length, 0); assert.ok(!existsSync(f)); assert.equal((await isiChat(lain)).length, n);
+  assert.equal((await req(pusat, 'POST', '/api/chat/hapus', { jid: p.jid })).kode, 404);
+  const b = await ngobrol('081200000071', 'halo'), ps = await isiChat(b); assert.notEqual(b.id, p.id); assert.deepEqual([b.nama, b.domisili, b.unit, b.sales_id], [null, null, null, null]); assert.match(ps.at(-1).teks, /Galuh[^]*Unit apa/);
+  assert.equal((await ngobrol('081200000071', 'triton', 'Sidoarjo', 'Contoh Baru')).sales_id, 'surabaya');
 });

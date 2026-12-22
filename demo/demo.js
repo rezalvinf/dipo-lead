@@ -55,6 +55,7 @@ window.API = async (cara, alamat, b = {}) => {
   if (rute === 'chat/kirim') { c.ai = 0; tulis(b.jid, 'pusat', b.teks); }
   else if (rute === 'chat/ai') c.ai = b.nyala ? 1 : 0;
   else if (rute === 'chat/baca') c.belum_dibaca = 0;
+  else if (rute === 'chat/hapus') { db.chat.splice(db.chat.indexOf(c), 1); db.prospek = db.prospek.filter(x => x.jid !== b.jid); delete db.pesan[b.jid]; }
   else if (rute === 'prospek/ubah') { for (const k of ['nama', 'domisili', 'unit', 'nomor', 'catatan']) if (k in b) p[k] = b[k].trim() || null; const s = otomatis(p); h = { sales: s && db.sales.find(x => x.id === s).nama }; }
   else if (rute === 'prospek/oper') Object.assign(p, { sales_id: b.sales, cara: 'manual', tahan: 1, dikirim: Date.now(), dibuka: null, wa_dibuka: null, dihubungi: null });
   else if (rute === 'prospek/tarik') Object.assign(p, { sales_id: null, cara: null, tahan: 1, dikirim: null, dibuka: null, wa_dibuka: null, dihubungi: null, lengkap: p.lengkap || Date.now() });

@@ -12,6 +12,7 @@ Pemilik bukan programmer: jawab singkat dengan bahasa Indonesia sederhana.
 - AI menjawab semua chat pribadi, termasuk nomor yang punya riwayat chat. AI diam sampai 24 jam setelah balasan terakhir pusat.
 - Oper otomatis: Jabodetabek dibagi rata ke Jakarta 1 dan 2; Surabaya, Medan, Pekanbaru maksimal 80 km. Di luar itu, tidak dikenali, atau nama daerah ganda tetap di pusat.
 - Domisili boleh desa sampai provinsi. Kalau kotanya belum jelas, AI menanyakannya satu kali. Kalau tetap cuma provinsi: Riau ke Pekanbaru, Sumatera Utara ke Medan, Jawa Timur ke Surabaya, DKI ke Jakarta.
+- Pusat bisa menghapus chat beserta data prospeknya. Kalau nomor itu chat lagi, AI mulai dari awal.
 - Pusat melihat semua prospek dan chat, membalas dari website, serta bisa mengoper manual atau menarik prospek. Yang pernah diatur manual tidak dioper otomatis lagi.
 - 5 akun sales hanya melihat prospek miliknya, dengan tombol "Chat di WhatsApp" dan "Tandai sudah di-chat". Pusat melihat mana yang belum di-chat dan sudah berapa lama.
 - Notifikasi HP: pusat dikabari setiap chat masuk, sales dikabari setiap prospek baru di inbox-nya. Berlaku di semua perangkat yang menyalakannya.
