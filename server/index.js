@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import * as D from './db.js';
-import { pikir, pembuka, gemini, tesGemini } from './ai.js';
+import { pikir, pembuka, gemini, jagaGemini } from './ai.js';
 import * as N from './notif.js';
 import * as M from './masuk.js';
 import { wa, mulaiSambung, putuskan, kirim, idBaru, tandaiDibaca, pernahSambung } from './wa.js';
@@ -122,7 +122,6 @@ const PUSAT = {
   'POST /api/chat/baca': b => { const c = chat(b.jid); if (c.belum_dibaca) { tandaiDibaca(c.jid, D.semua("SELECT id FROM pesan WHERE jid=? AND dari='prospek' ORDER BY waktu DESC LIMIT ?", c.jid, c.belum_dibaca).map(x => x.id)); D.jalan('UPDATE chat SET belum_dibaca=0 WHERE jid=?', c.jid); } },
   'POST /api/chat/hapus': b => { const c = chat(b.jid); wajib(!berjalan.has(c.jid), 'AI sedang membalas chat ini. Coba lagi sebentar.', 409); clearTimeout(antre.get(c.jid)); antre.delete(c.jid); D.hapusChat(c.jid); },
   'POST /api/prospek/buat': b => { const c = chat(b.jid); return { id: D.pastikanProspek(c.jid).id }; },
-  'POST /api/gemini/tes': () => tesGemini(),
   'POST /api/prospek/ubah': b => { const p = prospek(b.id), d = {}; for (const k of ['nama', 'domisili', 'unit', 'nomor', 'catatan']) if (typeof b[k] === 'string') d[k] = b[k]; if (d.domisili !== undefined && d.domisili.trim() !== (p.domisili || '')) d.kota_resmi = ''; D.ubahProspek(p.id, d); const s = D.operOtomatis(p.id); if (s) kabariSales(p.id); return { sales: s && sales(s).nama }; },
   'POST /api/prospek/oper': b => { const p = prospek(b.id), s = sales(b.sales); D.jalan('UPDATE prospek SET tahan=1 WHERE id=?', p.id); D.oper(p.id, s.id, 'manual'); if (p.sales_id !== s.id) kabariSales(p.id); return { sales: s.nama }; },
   'POST /api/prospek/tarik': b => { const p = prospek(b.id); D.jalan('UPDATE prospek SET sales_id=NULL, cara=NULL, dikirim=NULL, dibuka=NULL, wa_dibuka=NULL, dihubungi=NULL, tahan=1, lengkap=COALESCE(lengkap,?) WHERE id=?', Date.now(), p.id); },
@@ -224,5 +223,6 @@ if (baru) { console.log('\nAkun baru dibuat. Simpan kata sandi ini, karena hanya
 server.listen(PORT, () => {
   console.log(`Buka http://localhost:${PORT}` + (SIMULASI ? ' (mode simulasi, tidak menyambung ke WhatsApp)' : ''));
   if (!process.env.GEMINI_API_KEY) console.log('GEMINI_API_KEY kosong. AI memakai pertanyaan baku.');
+  jagaGemini(siar);
   if (!SIMULASI && pernahSambung()) mulaiSambung(kait);
 });

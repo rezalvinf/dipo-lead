@@ -318,11 +318,10 @@ function hAtur() {
 function isiGemini() {
   const g = st.gemini || {}, el = $('#gemini'); if (!el) return;
   el.innerHTML = !g.ada ? '<p class="ket luar">API key Gemini belum diisi di server, jadi AI memakai pertanyaan baku.</p>'
-    : `<p class="ket ${g.oke === false ? 'luar' : ''}">${g.oke ? `Gemini berjalan. Terakhir dipakai ${waktu(g.waktu)}.` : g.oke === false ? `Gemini gagal ${waktu(g.waktu)}, jadi AI memakai pertanyaan baku. ${e(g.salah)}` : 'Gemini belum dipakai sejak server menyala.'}</p><button type="button" id="g-tes">Tes Gemini</button>`;
-  if ($('#g-tes')) $('#g-tes').onclick = coba(async () => { const b = $('#g-tes'); b.disabled = true; b.textContent = 'Mengetes Gemini'; try { st.gemini = await kirim('/api/gemini/tes'); } finally { isiGemini(); } kabar(st.gemini.oke ? 'Gemini berjalan' : 'Gemini belum berjalan'); });
+    : `<p class="ket ${g.oke === false ? 'luar' : ''}">${g.oke ? `Gemini nyala otomatis. Terakhir dipakai ${waktu(g.waktu)}.` : g.oke === false ? `Gemini gagal ${waktu(g.waktu)}, jadi AI memakai pertanyaan baku. ${e(g.salah)} Dicoba lagi otomatis.` : 'Gemini sedang dicek otomatis.'}</p>`;
 }
 function isiAtur() {
-  if (!$('#g-tes')?.disabled) isiGemini();
+  isiGemini();
   const w = st.wa, el = $('#wa'); el.className = '';
   el.innerHTML = w.status === 'simulasi' ? '<p>Mode simulasi. Chat yang tampil adalah contoh dan tidak ada pesan yang terkirim ke WhatsApp.</p>'
     : w.status === 'tersambung' ? `<p>Tersambung ke <b>${nomor(w.nomor)}</b>.</p><button id="w-putus">Putuskan nomor ini</button>`

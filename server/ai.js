@@ -162,7 +162,11 @@ async function lewatGemini(ctx, opsi) {
   }
 }
 export const pikir = async (ctx, opsi) => (gemini.ada && await lewatGemini(ctx, opsi)) || pikirBaku(ctx);
-export async function tesGemini() {
-  if (gemini.ada) await lewatGemini({ prospek: {}, pesan: [{ dari: 'prospek', teks: 'Halo, saya cari L300. Saya tinggal di Tarai Bangun, Kampar.' }], unit: ['L300', 'Triton'], info: '-', harga: '' });
-  return gemini;
+// Dicek sendiri saat server menyala, lalu dicoba lagi tiap 10 menit selama masih gagal. Selama gagal, chat tetap dibalas dengan pertanyaan baku.
+const CONTOH = { prospek: {}, pesan: [{ dari: 'prospek', teks: 'Halo, saya cari L300. Saya tinggal di Tarai Bangun, Kampar.' }], unit: ['L300', 'Triton'], info: '-', harga: '' };
+export function jagaGemini(selesai, { jeda = 10 * 60000, ...opsi } = {}) {
+  if (!gemini.ada) return;
+  let sibuk = false;
+  const cek = async () => { if (sibuk || gemini.oke) return; sibuk = true; try { if (await lewatGemini(CONTOH, opsi)) console.log('[AI] Gemini berjalan'); selesai(); } finally { sibuk = false; } };
+  cek(); return setInterval(cek, jeda).unref();
 }
