@@ -79,7 +79,7 @@ test('nomor yang punya riwayat chat tetap dijawab, kecuali baru ditangani pusat'
   riwayat('081200000020', lalu, null); riwayat('081200000021', Date.now() - 36e5, null); riwayat('081200000022', Date.now() - 36e5, Date.now() - 36e5); riwayat('081200000023', lalu, lalu); db.close();
   for (const n of ['081200000020', '081200000021', '081200000023']) {
     const p = await ngobrol(n, 'mau tanya mobil'), ps = await isiChat(p);
-    assert.equal(ps.length, 4, n); assert.match(ps.at(-1).teks, /^Halo ka selamat .* Galuh[^]*Unit apa/); assert.equal(p.nama, null, 'riwayat lama tidak dipakai sebagai data');
+    assert.equal(ps.length, 4, n); assert.match(ps.at(-1).teks, /^Halo Bapak\/Ibu, selamat .* Galuh[^]*Unit apa/); assert.equal(p.nama, null, 'riwayat lama tidak dipakai sebagai data');
   }
   await ngobrol('081200000022', 'mau tanya mobil'); assert.equal((await isiChat({ jid: '6281200000022@s.whatsapp.net' })).length, 3);
 });
@@ -132,12 +132,12 @@ test('jawaban Gemini dibaca dan data lama tidak hilang', async () => {
 });
 test('pembuka mengikuti jam WIB', () => {
   for (const [utc, waktu] of [['21:00', 'pagi'], ['03:59', 'pagi'], ['04:00', 'siang'], ['08:00', 'sore'], ['11:00', 'malam'], ['20:59', 'malam']])
-    assert.equal(pembuka(new Date(`2026-12-22T${utc}:00Z`)), `Halo ka selamat ${waktu}, dengan saya Galuh dari Dealer Mitsubishi DIPO.`);
+    assert.equal(pembuka(new Date(`2026-12-22T${utc}:00Z`)), `Halo Bapak/Ibu, selamat ${waktu}, dengan saya Galuh dari Dealer Mitsubishi DIPO.`);
 });
 test('harga dijawab, diskon dikonfirmasi, dan data tetap diminta', async () => {
   const balasan = async p => (await req(pusat, 'GET', '/api/pesan?jid=' + encodeURIComponent(p.jid))).isi.filter(m => m.dari === 'ai').map(m => m.teks);
   const b = await balasan(await ngobrol('081200000011', 'harga berapa?', 'l300', 'ada diskon?', 'Bekasi', 'Andi'));
-  assert.match(b[0], /^Halo ka selamat (pagi|siang|sore|malam), dengan saya Galuh dari Dealer Mitsubishi DIPO\./); assert.match(b[0], /Unit apa/);
+  assert.match(b[0], /^Halo Bapak\/Ibu, selamat (pagi|siang|sore|malam), dengan saya Galuh dari Dealer Mitsubishi DIPO\./); assert.match(b[0], /Unit apa/);
   assert.match(b[1], /OTR Jabodetabek untuk L300:\n\n• Pick Up Flat Deck: Rp245\.500\.000\n• Cab Chassis: Rp243\.000\.000\n\nHarga bisa berubah[^]*\n\n[^\n]*berdomisili/); assert.doesNotMatch(b[1], /Triton/);
   assert.match(b[2], /diskon, stok, dan angsuran, kami perlu konfirmasi dulu ke tim sales kami[^]*berdomisili/);
   assert.equal(b.filter(t => t.includes('dengan saya Galuh')).length, 1); assert.equal(b.filter(t => t.includes('Rp243')).length, 1);
@@ -306,7 +306,17 @@ test('jawaban harga dari Gemini ditulis rapi satu tipe per baris', async () => {
   assert.doesNotMatch(tata('Dakar Rp694.000.000 dan GLX Rp620.500.000. ' + tanya, o), /Exceed/, 'hanya tipe yang disebut');
   const satu = 'Harga Dakar 4x2 AT Rp694.000.000, OTR Jabodetabek dan bisa berubah.'; assert.equal(tata(satu + ' ' + tanya, o), satu + '\n\n' + tanya);
   assert.match(tata('{HARGA Fuso Canter} ' + tanya, o), /^Untuk harga Fuso Canter, kami perlu konfirmasi[^{]*\n\nBoleh tahu/);
-  assert.equal(tata('Baik ka. Unit apa yang dicari?', o), 'Baik ka. Unit apa yang dicari?'); assert.equal(tata(undefined, o), '');
+  assert.equal(tata('Baik ka. Unit apa yang dicari?', o), 'Baik Bapak/Ibu. Unit apa yang dicari?'); assert.equal(tata(undefined, o), '');
   const g = await pikirGemini({ prospek: { nomor: '0812' }, pesan: [{ dari: 'prospek', teks: 'harga pajero sport' }], unit: ['Pajero Sport'], info: '-', harga }, { kunci: 'x', ambil: async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ unit: 'Pajero Sport', jawaban: '{HARGA Pajero Sport}', balasan: '{HARGA Pajero Sport} ' + tanya }) }] } }] })) });
   assert.equal(g.jawaban, rapi); assert.equal(g.balasan, rapi + '\n\n' + tanya);
+});
+test('kata null dari Gemini tidak jadi data, dan sapaannya Bapak/Ibu', async () => {
+  const jawab = o => async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ nama: 'null', domisili: 'null', kota_resmi: 'null', unit: 'Xpander Cross', nomor: 'null', catatan: 'menanyakan promo', sapaan: 'null', ke_admin: false, jawaban: 'Kami perlu konfirmasi dulu ke tim sales kami.', balasan: 'Kami perlu konfirmasi dulu ke tim sales kami. Boleh tahu Anda berdomisili di mana?', ...o }) }] } }] }));
+  const ctx = { prospek: { nomor: '0812', nama: null }, pesan: [{ dari: 'prospek', teks: 'xpander cross ada promo ga?' }], unit: ['Xpander Cross'], info: '-' };
+  const a = await pikirGemini(ctx, { kunci: 'x', ambil: jawab() }); for (const k of ['nama', 'domisili', 'kota_resmi']) assert.equal(a[k], null, k); assert.equal(a.nomor, '0812'); assert.equal(a.sapaan, 'Bapak/Ibu');
+  assert.equal(a.balasan, 'Kami perlu konfirmasi dulu ke tim sales kami. Boleh tahu Bapak/Ibu berdomisili di mana?');
+  for (const kosong of [null, 'Belum ada', '-', ' NULL ', 'tidak diketahui']) assert.equal((await pikirGemini(ctx, { kunci: 'x', ambil: jawab({ nama: kosong }) })).nama, null);
+  assert.equal((await pikirGemini(ctx, { kunci: 'x', ambil: jawab({ nama: 'Nulia' }) })).nama, 'Nulia');
+  assert.equal(tata('Baik kak Bapak null, boleh tahu nama Kakak?', {}), 'Baik Bapak/Ibu, boleh tahu nama Bapak/Ibu?'); assert.equal(tata('Unit apa yang Anda minati?', { sapaan: 'Ibu' }), 'Unit apa yang Ibu minati?'); assert.equal(tata('Halo Andi dari Kampar', {}), 'Halo Andi dari Kampar');
+  const riau = await pikirGemini({ ...ctx, pesan: [{ dari: 'ai', teks: 'Baik ka, null-nya di kota atau kabupaten mana ya?' }, { dari: 'prospek', teks: 'riau' }] }, { kunci: 'x', ambil: jawab({ domisili: 'Riau' }) }); assert.match(riau.balasan, /Baik Bapak\/Ibu, Riau-nya di kota atau kabupaten mana ya\?/);
 });

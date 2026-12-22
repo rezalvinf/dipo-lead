@@ -36,6 +36,9 @@ if (!db.prepare('PRAGMA table_info(akun)').all().some(k => k.name === 'diganti')
 // sendiri: 1 kalau kata sandinya dibuat pemilik akun, bukan sandi awal atau buatan pusat.
 if (!db.prepare('PRAGMA table_info(akun)').all().some(k => k.name === 'sendiri')) db.exec('ALTER TABLE akun ADD COLUMN sendiri INTEGER NOT NULL DEFAULT 0');
 
+// Versi lama pernah menyimpan kata "null" dari Gemini sebagai data.
+for (const k of ['nama', 'domisili', 'kota_resmi', 'unit', 'nomor', 'catatan']) db.exec(`UPDATE prospek SET ${k}=NULL WHERE lower(trim(${k}))='null'`);
+
 export const semua = (sql, ...p) => db.prepare(sql).all(...p);
 export const satu = (sql, ...p) => db.prepare(sql).get(...p);
 export const jalan = (sql, ...p) => db.prepare(sql).run(...p);

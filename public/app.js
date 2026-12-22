@@ -29,6 +29,8 @@ const wame = n => String(n || '').replace(/\D/g, '').replace(/^0/, '62');
 const isi = (v, k = 'Belum ada') => v ? e(v) : `<span class="belum">${k}</span>`;
 // Nama dari prospek diutamakan, lalu nama WhatsApp. Nama yang hanya tanda baca tidak dipakai.
 const namaWa = c => /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(c?.nama_wa || '') ? c.nama_wa : '';
+// Di halaman Chat yang tampil nama WhatsApp-nya. Nama dari percakapan ada di Data prospek.
+const namaChat = (c, p) => namaWa(c) || p?.nama || '';
 const namaSales = id => st.sales.find(s => s.id === id)?.nama || id;
 
 const MEREK = '<div class="merek"><img class="mmc" src="mitsubishi.png" width="121" height="130" alt="Mitsubishi Motors"><img class="dipo" src="dipo.png" width="480" height="110" alt="DIPO"></div>';
@@ -263,12 +265,12 @@ const tutupChat = () => { $('.chat')?.classList.remove('buka'); jid = null; if (
 const tutupData = () => $('.chat')?.classList.remove('lihat-data');
 const bukaChat = coba(async j => { jid = j; if (hp() && !lapisan.length) bukaLapisan(tutupChat); $('.chat').classList.add('buka'); await ambilPesan(); if (st.chat.find(c => c.jid === j)?.belum_dibaca) { await kirim('/api/chat/baca', { jid }); st = await api('GET', '/api/state'); } bagian(); keBawah(); });
 function isiChat() {
-  $('#kontak').innerHTML = st.chat.map(c => { const p = st.prospek.find(x => x.jid === c.jid); const n = p?.nama || namaWa(c); return `<button data-j="${e(c.jid)}" class="${c.belum_dibaca ? 'baru' : ''}" aria-current="${c.jid === jid}">${bulat(n, c.jid)}<b>${e(n || nomor(c.nomor) || 'Tanpa nama')}</b><span class="ket jam">${waktu(c.terakhir)}</span><span class="ket cuplik">${e(c.cuplikan)}</span>${c.belum_dibaca ? `<span class="jumlah">${c.belum_dibaca}</span>` : '<span></span>'}<span class="cap-chat">${sumber(p)}${c.selesai ? 'Selesai' : ''}</span></button>`; }).join('') || '<div class="kosong"><b>Belum ada chat</b>Sambungkan nomor di Pengaturan.</div>';
+  $('#kontak').innerHTML = st.chat.map(c => { const p = st.prospek.find(x => x.jid === c.jid); const n = namaChat(c, p); return `<button data-j="${e(c.jid)}" class="${c.belum_dibaca ? 'baru' : ''}" aria-current="${c.jid === jid}">${bulat(n, c.jid)}<b>${e(n || nomor(c.nomor) || 'Tanpa nama')}</b><span class="ket jam">${waktu(c.terakhir)}</span><span class="ket cuplik">${e(c.cuplikan)}</span>${c.belum_dibaca ? `<span class="jumlah">${c.belum_dibaca}</span>` : '<span></span>'}<span class="cap-chat">${sumber(p)}${c.selesai ? 'Selesai' : ''}</span></button>`; }).join('') || '<div class="kosong"><b>Belum ada chat</b>Sambungkan nomor di Pengaturan.</div>';
   $('#kontak').querySelectorAll('button').forEach(b => b.onclick = () => bukaChat(b.dataset.j));
   const c = st.chat.find(x => x.jid === jid), p = st.prospek.find(x => x.jid === jid);
   $('#tulis').hidden = !c || !!c.selesai; $('#t-selesai').hidden = !c?.selesai;
   if (!c) { $('#u-kepala').innerHTML = ''; $('#gelembung').innerHTML = '<div class="kosong"><b>Pilih chat</b></div>'; $('#data').innerHTML = ''; return; }
-  $('#u-kepala').innerHTML = `<button class="teks kembali" aria-label="Kembali ke daftar chat">${KEMBALI}</button>${bulat(p?.nama || namaWa(c), c.jid)}<div><h2>${e(p?.nama || namaWa(c) || nomor(c.nomor) || 'Tanpa nama')}</h2><span class="ket">${nomor(c.nomor)}</span></div><button class="buka-data">Data</button><button id="ai-chat"${c.selesai ? ' hidden' : ''}>${c.ai ? 'Ambil alih dari AI' : 'Serahkan ke AI'}</button>`;
+  $('#u-kepala').innerHTML = `<button class="teks kembali" aria-label="Kembali ke daftar chat">${KEMBALI}</button>${bulat(namaChat(c, p), c.jid)}<div><h2>${e(namaChat(c, p) || nomor(c.nomor) || 'Tanpa nama')}</h2><span class="ket">${nomor(c.nomor)}</span></div><button class="buka-data">Data</button><button id="ai-chat"${c.selesai ? ' hidden' : ''}>${c.ai ? 'Ambil alih dari AI' : 'Serahkan ke AI'}</button>`;
   $('.kembali').onclick = () => mundur(tutupChat);
   $('.buka-data').onclick = () => { $('.chat').classList.add('lihat-data'); bukaLapisan(tutupData); };
   $('#ai-chat').onclick = coba(async () => { await kirim('/api/chat/ai', { jid, nyala: !c.ai }); kabar(c.ai ? 'AI berhenti di chat ini sampai 24 jam setelah balasan terakhir pusat' : 'AI kembali membalas chat ini'); segarkan(); });
@@ -283,7 +285,7 @@ function isiChat() {
 }
 
 function dialogHapus(c, p) {
-  const d = dialog(`<form><h2>Hapus chat ${e(p?.nama || namaWa(c) || nomor(c.nomor))}?</h2><p>Semua pesan dan data prospek nomor ${nomor(c.nomor)} dihapus dari website ini${p?.sales_id ? ', termasuk dari inbox ' + e(namaSales(p.sales_id)) : ''}. Tidak bisa dikembalikan.</p><p class="ket">Chat di WhatsApp tidak ikut terhapus. Kalau nomor ini chat lagi, AI menanyakan datanya dari awal.</p><div class="tombol"><button type="button" data-tutup>Batal</button><button class="utama">Hapus chat</button></div></form>`);
+  const d = dialog(`<form><h2>Hapus chat ${e(namaChat(c, p) || nomor(c.nomor))}?</h2><p>Semua pesan dan data prospek nomor ${nomor(c.nomor)} dihapus dari website ini${p?.sales_id ? ', termasuk dari inbox ' + e(namaSales(p.sales_id)) : ''}. Tidak bisa dikembalikan.</p><p class="ket">Chat di WhatsApp tidak ikut terhapus. Kalau nomor ini chat lagi, AI menanyakan datanya dari awal.</p><div class="tombol"><button type="button" data-tutup>Batal</button><button class="utama">Hapus chat</button></div></form>`);
   $('form', d).onsubmit = coba(async ev => {
     ev.preventDefault(); await kirim('/api/chat/hapus', { jid: c.jid }); d.close();
     const n = lapisan.length; lapisan.length = 0; if (n) history.go(-n);
