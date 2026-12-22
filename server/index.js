@@ -23,7 +23,7 @@ function kabariSales(id) {
 }
 function kabariPusat(m) {
   const c = D.satu('SELECT c.nomor, c.nama_wa, p.nama FROM chat c LEFT JOIN prospek p ON p.jid=c.jid WHERE c.jid=?', m.jid);
-  kabari('pusat', { judul: c.nama || c.nama_wa || c.nomor || 'Chat baru', isi: m.teks || 'Mengirim media', tag: 'chat-' + m.jid, buka: '#chat=' + encodeURIComponent(m.jid) });
+  kabari('pusat', { judul: (/[\p{L}\p{N}]/u.test(c.nama_wa || '') && c.nama_wa) || c.nama || c.nomor || 'Chat baru', isi: m.teks || 'Mengirim media', tag: 'chat-' + m.jid, buka: '#chat=' + encodeURIComponent(m.jid) });
 }
 
 // ---------- alur AI ----------
