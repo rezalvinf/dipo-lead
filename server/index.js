@@ -76,7 +76,7 @@ function pesanMasuk(m) {
   }
   siar();
 }
-const kait = { pesan: pesanMasuk, status: () => {
+const kait = { pesan: pesanMasuk, nama: D.namaiChat, status: () => {
   if (wa.status === 'tersambung') {
     D.aturNilai('wa_aktif', '1'); if (!D.nilai('wa_sejak')) D.aturNilai('wa_sejak', String(Date.now()));
     // Lanjutkan chat yang belum sempat dijawab saat server mati.

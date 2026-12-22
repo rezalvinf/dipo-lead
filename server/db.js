@@ -109,6 +109,7 @@ export function simpanPesan({ id, jid, dari, teks, media = null, mime = null, wa
   return true;
 }
 
+export const namaiChat = (jid, nama, timpa) => jalan(`UPDATE chat SET nama_wa=? WHERE jid=?${timpa ? '' : ' AND nama_wa IS NULL'}`, nama.slice(0, 120), jid);
 export const pegang = jid => jalan('UPDATE chat SET ai=0, dipegang=? WHERE jid=?', Date.now(), jid);
 // Tidak ditutup kalau prospek mengirim pesan baru saat AI sedang mengirim penutup.
 export const selesaikan = (jid, sampai) => jalan("UPDATE chat SET selesai=? WHERE jid=? AND NOT EXISTS(SELECT 1 FROM pesan WHERE jid=chat.jid AND dari='prospek' AND waktu>?)", Date.now(), jid, sampai);
@@ -141,5 +142,5 @@ export function operOtomatis(id) {
   oper(id, s, 'otomatis');
   return s;
 }
-export const daftarProspek = () => semua('SELECT * FROM prospek ORDER BY COALESCE(dikirim,lengkap,dibuat) DESC LIMIT 1000')
+export const daftarProspek = () => semua('SELECT p.*, (SELECT nama_wa FROM chat c WHERE c.jid=p.jid) nama_wa FROM prospek p ORDER BY COALESCE(dikirim,lengkap,dibuat) DESC LIMIT 1000')
   .map(p => ({ ...p, status: statusProspek(p), wilayah: p.domisili ? wilayahnya(p) : null }));

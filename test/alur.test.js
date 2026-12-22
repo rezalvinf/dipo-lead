@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { pikirGemini, pembuka } from '../server/ai.js';
-import { dariIklanMeta } from '../server/sumber.js';
+import { dariIklanMeta, namaKontak } from '../server/sumber.js';
 
 const DIR = mkdtempSync(tmpdir() + '/dipo-'), PORT = 3977, U = `http://localhost:${PORT}`;
 let srv, log = '', pusat;
@@ -149,4 +149,11 @@ test('sumber prospek ditandai Meta atau Google', async () => {
   assert.equal(await kirim('081200000031', 'Halo, saya tadi lihat iklan L300', true), 'Meta'); assert.equal(await kirim('081200000031', 'Bekasi'), 'Meta');
   assert.equal(await kirim('081200000032', 'mau tanya l300'), 'Google'); assert.equal(await kirim('081200000032', 'Halo', true), 'Meta', 'iklan yang datang belakangan tetap ditandai');
   assert.equal(await kirim('081200000033', 'Halo. Kode: GOOGLE'), 'Google');
+});
+test('nama WhatsApp dipakai sebelum prospek menyebut namanya', async () => {
+  assert.deepEqual(namaKontak({ notify: 'Adhit', name: 'Adhit Kantor' }), { nama: 'Adhit', profil: true });
+  assert.deepEqual(namaKontak({ name: '+62 822-0000-0000', verifiedName: 'Toko Contoh' }), { nama: 'Toko Contoh', profil: false });
+  for (const c of [null, {}, { name: '+62 822-0000-0000' }, { notify: ' ' }]) assert.equal(namaKontak(c), null);
+  await req(pusat, 'POST', '/api/simulasi/masuk', { nomor: '081200000041', nama_wa: 'Adhit', teks: 'mau tanya l300' }); await tidur(130);
+  const p = await prospek('081200000041'); assert.equal(p.nama_wa, 'Adhit'); assert.equal(p.nama, null, 'AI tetap menanyakan nama');
 });
