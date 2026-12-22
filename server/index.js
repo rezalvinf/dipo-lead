@@ -126,7 +126,8 @@ const PUSAT = {
   'POST /api/prospek/ubah': b => { const p = prospek(b.id), d = {}; for (const k of ['nama', 'domisili', 'unit', 'nomor', 'catatan']) if (typeof b[k] === 'string') d[k] = b[k]; if (d.domisili !== undefined && d.domisili.trim() !== (p.domisili || '')) d.kota_resmi = ''; D.ubahProspek(p.id, d); const s = D.operOtomatis(p.id); if (s) kabariSales(p.id); return { sales: s && sales(s).nama }; },
   'POST /api/prospek/oper': b => { const p = prospek(b.id), s = sales(b.sales); D.jalan('UPDATE prospek SET tahan=1 WHERE id=?', p.id); D.oper(p.id, s.id, 'manual'); if (p.sales_id !== s.id) kabariSales(p.id); return { sales: s.nama }; },
   'POST /api/prospek/tarik': b => { const p = prospek(b.id); D.jalan('UPDATE prospek SET sales_id=NULL, cara=NULL, dikirim=NULL, dibuka=NULL, wa_dibuka=NULL, dihubungi=NULL, tahan=1, lengkap=COALESCE(lengkap,?) WHERE id=?', Date.now(), p.id); },
-  'POST /api/sales/sandi': b => { const s = sales(b.id), sandi = M.sandiAcak(); D.gantiSandi(s.id, sandi); return { sandi }; },
+  // Kata sandi pilihan sales diketik pusat. Kalau kosong, dibuatkan acak dan sales diminta menggantinya.
+  'POST /api/sales/sandi': b => { const s = sales(b.id), pilihan = String(b.baru || ''), lemah = pilihan && M.sandiLemah(pilihan, s.id); wajib(!lemah, lemah); const sandi = pilihan || M.sandiAcak(); D.gantiSandi(s.id, sandi, !!pilihan); return { sandi }; },
   'POST /api/sales/nama': b => { const s = sales(b.id), n = String(b.nama || '').trim(); wajib(n && n.length <= 60, 'Nama belum diisi'); D.jalan('UPDATE akun SET nama=? WHERE id=?', n, s.id); },
   'POST /api/setelan': b => D.simpanSetelan(b),
   'POST /api/wa/sambung': () => { wajib(!SIMULASI, 'Mode simulasi tidak menyambung ke WhatsApp', 409); mulaiSambung(kait); },

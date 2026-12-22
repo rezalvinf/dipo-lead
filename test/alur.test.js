@@ -287,3 +287,10 @@ test('sales membuat kata sandi sendiri tanpa bantuan pusat', async () => {
   assert.equal((await req(s, 'GET', '/api/state')).kode, 401, 'sesi lama keluar'); assert.equal((await login('surabaya', awal)).kode, 401); assert.equal((await login('surabaya', 'payung-kereta-melati-4')).kode, 200);
   await req(pusat, 'POST', '/api/sales/sandi', { id: 'surabaya' }); assert.equal(await milik('surabaya'), 0, 'dibuatkan pusat lagi berarti diminta membuat lagi');
 });
+test('pusat bisa mengetik kata sandi pilihan sales', async () => {
+  const set = b => req(pusat, 'POST', '/api/sales/sandi', b), milik = async id => (await req(pusat, 'GET', '/api/state')).isi.sales.find(x => x.id === id).sendiri;
+  await set({ id: 'jakarta2' }); const s = await login('jakarta2', (await set({ id: 'jakarta2', baru: '' })).isi.sandi); assert.equal(s.kode, 200); assert.equal(await milik('jakarta2'), 0);
+  for (const baru of ['pendek', 'jakarta212345']) assert.equal((await set({ id: 'jakarta2', baru })).kode, 400); assert.equal((await req(s.kue.find(k => k.startsWith('sesi=')).split(';')[0], 'GET', '/api/state')).kode, 200, 'yang ditolak tidak mengubah apa pun');
+  assert.equal((await set({ id: 'jakarta2', baru: 'Sepatu Biru 2 Pasang' })).kode, 200); assert.equal(await milik('jakarta2'), 1); assert.equal((await login('jakarta2', 'Sepatu Biru 2 Pasang')).kode, 200);
+  assert.equal((await set({ id: 'pusat', baru: 'Sepatu Biru 2 Pasang' })).kode, 404, 'tidak bisa dipakai untuk akun pusat');
+});
