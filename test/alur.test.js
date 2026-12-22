@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { pikirGemini } from '../server/ai.js';
+import { pikirGemini, pembuka } from '../server/ai.js';
 
 const DIR = mkdtempSync(tmpdir() + '/dipo-'), PORT = 3977, U = `http://localhost:${PORT}`;
 let srv, log = '', pusat;
@@ -92,4 +92,18 @@ test('jawaban Gemini dibaca dan data lama tidak hilang', async () => {
   const ambil = async (_, o) => { badan = JSON.parse(o.body); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ nama: '', domisili: 'Waru', kota_resmi: 'Kab. Sidoarjo', unit: 'L300', nomor: 'abc', catatan: 'DP 50 juta', sapaan: 'Bapak', ke_admin: false, balasan: 'Baik' }) }] } }] })); };
   const o = await pikirGemini({ prospek: { nama: 'Adi', nomor: '0812' }, pesan: [{ dari: 'prospek', teks: 'waru' }], unit: ['L300'], info: '-' }, { kunci: 'x', ambil });
   assert.equal(o.nama, 'Adi'); assert.equal(o.nomor, '0812'); assert.equal(o.kota_resmi, 'Kab. Sidoarjo'); assert.ok(badan.generationConfig.responseFormat.text.schema);
+});
+test('pembuka mengikuti jam WIB', () => {
+  for (const [utc, waktu] of [['21:00', 'pagi'], ['03:59', 'pagi'], ['04:00', 'siang'], ['08:00', 'sore'], ['11:00', 'malam'], ['20:59', 'malam']])
+    assert.equal(pembuka(new Date(`2026-12-22T${utc}:00Z`)), `Halo ka selamat ${waktu}, dengan saya Galuh dari Dealer Mitsubishi DIPO.`);
+});
+test('harga dijawab, diskon dikonfirmasi, dan data tetap diminta', async () => {
+  const balasan = async p => (await req(pusat, 'GET', '/api/pesan?jid=' + encodeURIComponent(p.jid))).isi.filter(m => m.dari === 'ai').map(m => m.teks);
+  const b = await balasan(await ngobrol('081200000011', 'harga berapa?', 'l300', 'ada diskon?', 'Bekasi', 'Andi'));
+  assert.match(b[0], /^Halo ka selamat (pagi|siang|sore|malam), dengan saya Galuh dari Dealer Mitsubishi DIPO\./); assert.match(b[0], /Unit apa/);
+  assert.match(b[1], /OTR Jabodetabek[^]*L300 - Cab Chassis: Rp243\.000\.000[^]*berdomisili/); assert.doesNotMatch(b[1], /Triton/);
+  assert.match(b[2], /diskon, stok, dan angsuran, kami perlu konfirmasi dulu ke tim sales kami[^]*berdomisili/);
+  assert.equal(b.filter(t => t.includes('dengan saya Galuh')).length, 1); assert.equal(b.filter(t => t.includes('Rp243')).length, 1);
+  const c = await balasan(await ngobrol('081200000012', 'harga fuso canter?', 'Depok', 'Tono, harga berapa?'));
+  assert.match(c[0], /Untuk harga Fuso Canter, kami perlu konfirmasi/);
 });

@@ -43,10 +43,43 @@ export function siapkanAkun() {
 }
 
 // ---------- setelan ----------
+// Harga OTR Jabodetabek dari www.mitsubishi-motors.co.id, diambil 22 Desember 2026. Bisa diubah di menu Pengaturan.
+const HARGA = `Xforce HEV - HEV: Rp460.000.000
+Xforce HEV - Premium Package: Rp470.000.000
+Xforce - Ultimate Premium Package: Rp424.000.000
+Xforce - Ultimate: Rp399.000.000
+Xforce - Exceed: Rp388.000.000
+Destinator - Ultimate Premium: Rp517.000.000
+Destinator - Ultimate: Rp487.000.000
+Destinator - Exceed: Rp427.000.000
+Destinator - GLS: Rp402.000.000
+Xpander Cross - Premium CVT: Rp374.000.000
+Xpander Cross - MT: Rp348.000.000
+Xpander - Ultimate CVT: Rp348.000.000
+Xpander - Ultimate MT: Rp332.000.000
+Xpander - Exceed Tourer CVT: Rp302.500.000
+Xpander - Exceed Tourer MT: Rp293.000.000
+Xpander - GLS CVT: Rp283.500.000
+Xpander - GLS MT: Rp274.500.000
+Pajero Sport - Dakar Ultimate 4x4 AT: Rp797.000.000
+Pajero Sport - Dakar 4x2 AT: Rp694.000.000
+Pajero Sport - GLX 4x4 MT: Rp620.500.000
+Pajero Sport - Exceed 4x2 AT: Rp606.000.000
+Pajero Sport - Exceed 4x2 MT: Rp591.000.000
+Triton - Ultimate AT Double Cab 4WD: Rp571.500.000
+Triton - Exceed MT Double Cab 4WD: Rp537.000.000
+Triton - GLS MT Double Cab 4WD: Rp492.500.000
+Triton - HDX MT Double Cab 4WD: Rp473.500.000
+Triton - HDX MT Single Cab 4WD: Rp418.500.000
+Triton - GLX MT Single Cab 2WD: Rp340.000.000
+L300 - Pick Up Flat Deck: Rp245.500.000
+L300 - Cab Chassis: Rp243.000.000
+L100 EV - Two-Seaters Blind Van: Rp323.300.000`;
 const BAWAAN = {
   ai_nyala: '1',
   unit: 'Xforce HEV, Destinator, Xpander Cross, Pajero Sport, Triton, L300, Fuso Canter',
-  info: 'Harga, promo, dan simulasi kredit dijelaskan oleh tim sales.',
+  info: 'Diskon, stok, dan angsuran perlu dikonfirmasi dulu ke tim sales.',
+  harga: HARGA,
   penutup: 'Baik {sapaan} {nama}, percakapan ini akan diteruskan dan secepatnya akan dihubungi oleh tim sales Dealer Mitsubishi DIPO dari nomor WhatsApp yang berbeda. Mohon ditunggu ya, terima kasih.'
 };
 export const setelan = () => ({ ...BAWAAN, ...Object.fromEntries(semua('SELECT * FROM setelan').map(r => [r.kunci, r.nilai])) });
