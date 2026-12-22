@@ -66,6 +66,8 @@ function bagian() {
   $('.chat')?.style.setProperty('--tinggi-atas', $('.atas').offsetHeight + (window.DEMO ? $('#demo').offsetHeight : 0) + 'px');
 }
 
+const sumber = p => p?.sumber ? `<span class="sumber${p.sumber === 'Meta' ? ' meta' : ''}">${e(p.sumber)}</span>` : '';
+
 // ---------- pusat: prospek ----------
 const SARING = { semua: ['Semua', () => true], pusat: ['Ditangani pusat', p => p.status === 'pusat'], dioper: ['Sudah dioper', p => p.status === 'dioper'], belum: ['Belum di-chat sales', p => didiamkan(p)], proses: ['Masih ditanya AI', p => p.status === 'proses'] };
 function hProspek() {
@@ -82,7 +84,7 @@ function isiProspek() {
   $('#tab').innerHTML = Object.entries(SARING).map(([k, [n, f]]) => `<button data-s="${k}" aria-pressed="${saring === k}">${n} ${st.prospek.filter(f).length}</button>`).join('');
   $('#tab').querySelectorAll('button').forEach(b => b.onclick = () => { saring = b.dataset.s; isiProspek(); });
   const q = cari.trim().toLowerCase(), d = st.prospek.filter(SARING[saring][1]).filter(p => !q || [p.nama, p.domisili, p.unit, p.nomor, p.catatan].join(' ').toLowerCase().includes(q));
-  $('#daftar').innerHTML = d.map(p => `<div class="baris"><div><b>${isi(p.nama, 'Nama belum ada')}</b><span class="ket">${nomor(p.nomor) || 'Nomor belum terlihat'}${p.sumber ? ' · ' + e(p.sumber) : ''}</span><button class="teks" data-chat="${e(p.jid)}">Lihat chat</button><button class="teks" data-ubah="${p.id}">Ubah data</button></div>
+  $('#daftar').innerHTML = d.map(p => `<div class="baris"><div><b>${isi(p.nama, 'Nama belum ada')}</b><span class="ket">${nomor(p.nomor) || 'Nomor belum terlihat'}</span>${sumber(p)}<button class="teks" data-chat="${e(p.jid)}">Lihat chat</button><button class="teks" data-ubah="${p.id}">Ubah data</button></div>
   <div><b>${isi(p.domisili, 'Domisili belum ada')}</b>${p.wilayah ? `<span class="ket ${p.wilayah.tercakup ? '' : 'luar'}">${e([p.wilayah.daerah !== p.domisili && p.wilayah.daerah, p.wilayah.ket].filter(Boolean).join(', ').replace(', Di luar', ', di luar'))}</span>` : ''}</div><div><b>${isi(p.unit, 'Unit belum ada')}</b></div><div class="catatan">${isi(p.catatan, 'Tidak ada catatan')}</div><div class="pegang ${p.status}">${pilihan(p)}<div class="ket">${jejak(p)}</div></div></div>`).join('') || `<div class="kosong"><b>${q ? 'Tidak ada yang cocok' : 'Belum ada prospek di sini'}</b>${q ? 'Coba kata lain.' : 'Prospek muncul otomatis begitu ada chat masuk dari iklan.'}</div>`;
   pasang($('#daftar'));
 }
@@ -110,7 +112,7 @@ function hChat() {
 const ambilPesan = async () => { const j = jid, p = await api('GET', '/api/pesan?jid=' + encodeURIComponent(j)); if (j === jid) pesan = p; };
 const bukaChat = coba(async j => { jid = j; $('.chat').classList.add('buka'); await ambilPesan(); if (st.chat.find(c => c.jid === j)?.belum_dibaca) { await kirim('/api/chat/baca', { jid }); st = await api('GET', '/api/state'); } bagian(); $('#gelembung').scrollTop = 1e9; });
 function isiChat() {
-  $('#kontak').innerHTML = st.chat.map(c => { const p = st.prospek.find(x => x.jid === c.jid); return `<button data-j="${e(c.jid)}" aria-current="${c.jid === jid}"><b>${e(p?.nama || c.nama_wa || nomor(c.nomor) || 'Tanpa nama')}</b><span class="ket">${waktu(c.terakhir)}</span><span class="ket">${e(c.cuplikan)}</span>${c.belum_dibaca ? `<span class="jumlah">${c.belum_dibaca}</span>` : ''}${c.selesai ? '<span class="ket">Selesai</span>' : ''}</button>`; }).join('') || '<div class="kosong"><b>Belum ada chat</b>Sambungkan nomor di Pengaturan.</div>';
+  $('#kontak').innerHTML = st.chat.map(c => { const p = st.prospek.find(x => x.jid === c.jid); return `<button data-j="${e(c.jid)}" aria-current="${c.jid === jid}"><b>${e(p?.nama || c.nama_wa || nomor(c.nomor) || 'Tanpa nama')}</b><span class="ket">${waktu(c.terakhir)}</span><span class="ket">${e(c.cuplikan)}</span>${c.belum_dibaca ? `<span class="jumlah">${c.belum_dibaca}</span>` : ''}${c.selesai ? '<span class="ket">Selesai</span>' : ''}${sumber(p)}</button>`; }).join('') || '<div class="kosong"><b>Belum ada chat</b>Sambungkan nomor di Pengaturan.</div>';
   $('#kontak').querySelectorAll('button').forEach(b => b.onclick = () => bukaChat(b.dataset.j));
   const c = st.chat.find(x => x.jid === jid), p = st.prospek.find(x => x.jid === jid);
   $('#tulis').hidden = !c || !!c.selesai; $('#t-selesai').hidden = !c?.selesai;
@@ -123,7 +125,7 @@ function isiChat() {
   g.innerHTML = pesan.map(m => `<article class="${m.dari === 'prospek' ? '' : 'kita'}">${m.media ? /^image\//.test(m.mime) ? `<img src="/api/media/${e(m.media)}" alt="Foto dari chat">` : `<a href="/api/media/${e(m.media)}" target="_blank" rel="noopener">Buka berkas</a> ` : ''}${e(m.teks)}<small>${m.dari === 'ai' ? 'AI, ' : m.dari === 'pusat' ? 'Pusat, ' : ''}${waktu(m.waktu)}</small></article>`).join('');
   if (bawah) g.scrollTop = 1e9;
   if ($('#data').contains(document.activeElement) && document.activeElement.dataset.oper) return;
-  $('#data').innerHTML = `<div class="sakelar"><h2>Data prospek</h2><button class="teks tutup-data">Tutup</button></div>` + (p ? `<dl class="isian"><dt>Nama</dt><dd>${isi(p.nama)}</dd><dt>Domisili</dt><dd>${isi(p.domisili)}${p.wilayah ? `<div class="ket ${p.wilayah.tercakup ? '' : 'luar'}">${e(p.wilayah.ket)}</div>` : ''}</dd><dt>Unit yang diinginkan</dt><dd>${isi(p.unit)}</dd><dt>Nomor WhatsApp</dt><dd>${isi(nomor(p.nomor))}</dd><dt>Catatan</dt><dd>${isi(p.catatan, 'Tidak ada catatan')}</dd></dl><div class="pegang ${p.status}"><label>Dipegang oleh${pilihan(p)}</label><div class="ket">${jejak(p)}</div></div><button data-ubah="${p.id}">Ubah data</button>` : `<p class="redup">Chat ini belum dicatat sebagai prospek.</p><button id="catat">Catat sebagai prospek</button>`);
+  $('#data').innerHTML = `<div class="sakelar"><h2>Data prospek</h2><button class="teks tutup-data">Tutup</button></div>` + (p ? `<dl class="isian"><dt>Nama</dt><dd>${isi(p.nama)}</dd><dt>Domisili</dt><dd>${isi(p.domisili)}${p.wilayah ? `<div class="ket ${p.wilayah.tercakup ? '' : 'luar'}">${e(p.wilayah.ket)}</div>` : ''}</dd><dt>Unit yang diinginkan</dt><dd>${isi(p.unit)}</dd><dt>Nomor WhatsApp</dt><dd>${isi(nomor(p.nomor))}</dd><dt>Sumber</dt><dd>${sumber(p) || isi('', 'Belum diketahui')}</dd><dt>Catatan</dt><dd>${isi(p.catatan, 'Tidak ada catatan')}</dd></dl><div class="pegang ${p.status}"><label>Dipegang oleh${pilihan(p)}</label><div class="ket">${jejak(p)}</div></div><button data-ubah="${p.id}">Ubah data</button>` : `<p class="redup">Chat ini belum dicatat sebagai prospek.</p><button id="catat">Catat sebagai prospek</button>`);
   pasang($('#data')); $('.tutup-data').onclick = () => $('.chat').classList.remove('lihat-data');
   if ($('#catat')) $('#catat').onclick = coba(async () => { const r = await kirim('/api/prospek/buat', { jid }); st = await api('GET', '/api/state'); bagian(); dialogUbah(r.id); });
 }

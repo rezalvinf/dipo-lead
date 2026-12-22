@@ -110,3 +110,4 @@ code{font:600 20px/1.4 ui-monospace,monospace;background:var(--panel);padding:12
 .tulis button{flex:none}
 b.cap{display:block}
 label input,label textarea{font-weight:400}
+.sumber,.kontak .sumber{display:block;width:fit-content;grid-column:1;margin-top:4px;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;line-height:1.6;background:#e9e6e6;color:#4a4444}.sumber.meta,.kontak .sumber.meta{background:#dfeafd;color:#0b4fb3}

@@ -50,6 +50,12 @@ async function proses(jid) {
     siar();
   } finally { berjalan.delete(jid); }
 }
+// Prospek baru tanpa lampiran iklan Meta dihitung dari Google. Tanda Meta tidak pernah ditimpa.
+function tandaiSumber(m) {
+  const baru = !D.satu('SELECT 1 x FROM prospek WHERE jid=?', m.jid), p = D.pastikanProspek(m.jid), kode = /kode:\s*(meta|google)/i.exec(m.teks || '')?.[1].toLowerCase();
+  const sumber = m.meta || kode === 'meta' ? 'Meta' : kode === 'google' || baru ? 'Google' : null;
+  if (sumber && p.sumber !== 'Meta') D.ubahProspek(p.id, { sumber });
+}
 function pesanMasuk(m) {
   // Pesan sebelum nomor disambungkan, atau lebih tua dari 24 jam, hanya disimpan sebagai riwayat.
   m.lama ||= m.waktu < Number(D.nilai('wa_sejak') || 0) - 1000 || m.waktu < Date.now() - 864e5;
@@ -64,10 +70,9 @@ function pesanMasuk(m) {
     D.jalan('UPDATE chat SET selesai=NULL WHERE jid=?', m.jid);
     if (c.ai || !(c.dipegang > Date.now() - SEHARI)) {
       if (!c.ai || !(c.terakhir > Date.now() - SEHARI)) D.jalan('UPDATE chat SET ai=1, balasan_ai=0, dipegang=NULL, sejak=? WHERE jid=?', m.waktu, m.jid);
-      const p = D.pastikanProspek(m.jid), k = /kode:\s*(meta|google)/i.exec(m.teks || '');
-      if (k && !p.sumber) D.ubahProspek(p.id, { sumber: k[1].toLowerCase() === 'meta' ? 'Meta' : 'Google' });
+      tandaiSumber(m);
       jadwalkan(m.jid);
-    }
+    } else if (m.meta) tandaiSumber(m);
   }
   siar();
 }
@@ -110,7 +115,7 @@ const PUSAT = {
   'POST /api/wa/sambung': () => { wajib(!SIMULASI, 'Mode simulasi tidak menyambung ke WhatsApp', 409); mulaiSambung(kait); },
   'POST /api/wa/putus': async () => { await putuskan(); D.aturNilai('wa_aktif', '0'); D.aturNilai('wa_sejak', ''); }
 };
-if (SIMULASI) PUSAT['POST /api/simulasi/masuk'] = b => pesanMasuk({ id: randomUUID(), jid: String(b.nomor).replace(/^0/, '62') + '@s.whatsapp.net', nomor: String(b.nomor), nama_wa: b.nama_wa, teks: String(b.teks), waktu: Date.now() });
+if (SIMULASI) PUSAT['POST /api/simulasi/masuk'] = b => pesanMasuk({ id: randomUUID(), jid: String(b.nomor).replace(/^0/, '62') + '@s.whatsapp.net', nomor: String(b.nomor), nama_wa: b.nama_wa, teks: String(b.teks), meta: !!b.meta, waktu: Date.now() });
 
 const punyaku = (a, id) => wajib(D.satu('SELECT * FROM prospek WHERE id=? AND sales_id=?', Number(id) || 0, a.id), 'Prospek tidak ditemukan', 404);
 const SALES = {
