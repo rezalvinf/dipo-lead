@@ -5,6 +5,7 @@ Pemilik bukan programmer: jawab singkat dengan bahasa Indonesia sederhana.
 
 ## Aturan produk (jangan diubah tanpa diminta)
 - Prospek iklan Meta CTWA dan Google Ads masuk ke satu nomor WA Business lewat Baileys. AI menanyakan unit, domisili, dan nama, satu per pesan. Nomor WA diambil otomatis. Pertanyaan prospek masuk ke catatan.
+- Sumber prospek: "Meta" kalau pesannya membawa lampiran iklan Facebook atau Instagram, selain itu "Google/Organik".
 - Balasan pertama AI diawali "Halo ka selamat pagi/siang/sore/malam, dengan saya Galuh dari Dealer Mitsubishi DIPO." sesuai jam WIB.
 - Pertanyaan harga dijawab dengan harga OTR Jabodetabek dari Pengaturan (sumber awal: situs resmi Mitsubishi). Diskon, stok, dan angsuran dijawab "kami perlu konfirmasi dulu ke tim sales kami". Setelah menjawab, AI tetap meminta data yang kurang.
 - AI tidak menjanjikan diskon, stok, atau angsuran. Setelah data lengkap, AI mengirim penutup satu kali dan chat ditandai selesai: pusat tidak bisa membalas dari website sampai prospek chat lagi. Kalau prospek chat lagi, chat terbuka dan AI menjawab tanpa meminta data ulang.
@@ -15,7 +16,7 @@ Pemilik bukan programmer: jawab singkat dengan bahasa Indonesia sederhana.
 - Tidak ada blast.
 
 ## Struktur
-- `server/`: `index.js` (web dan API), `db.js` (SQLite), `ai.js` (Gemini), `wa.js` (Baileys)
+- `server/`: `index.js` (web dan API), `db.js` (SQLite), `ai.js` (Gemini), `wa.js` (Baileys), `sumber.js` (tanda iklan Meta)
 - `public/`: tampilan website, `area.js` (aturan wilayah), `daerah.json` (besar, jangan dibuka)
 - `demo/`: versi demo; `test/`: uji otomatis
 - `data/`: database, media, dan kunci WhatsApp; tidak masuk git

@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { writeFileSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { DATA, satu } from './db.js';
+import { dariIklanMeta } from './sumber.js';
 
 const BERKAS = DATA + '/wa.sqlite';
 const diam = { level: 'silent', child: () => diam, trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
@@ -43,7 +44,7 @@ async function terima(m, lama) {
   const isi = await urai(m, !lama);
   if (!isi) return;
   const { jid, nomor } = await kenali(m.key);
-  kait.pesan?.({ id: m.key.id, jid, nomor, nama_wa: m.key.fromMe ? null : m.pushName, sendiri: !!m.key.fromMe, waktu: Number(m.messageTimestamp || 0) * 1000 || Date.now(), lama, ...isi });
+  kait.pesan?.({ id: m.key.id, jid, nomor, nama_wa: m.key.fromMe ? null : m.pushName, sendiri: !!m.key.fromMe, waktu: Number(m.messageTimestamp || 0) * 1000 || Date.now(), lama, meta: dariIklanMeta(normalizeMessageContent(m.message)), ...isi });
 }
 
 export async function sambung(k) {
